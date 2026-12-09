@@ -1013,21 +1013,11 @@ import Testing
     }
 
     @Test func searchPinsAlwaysHaveAListedRowWithinTheirOwnDimensionsLimit() async throws {
-        func spawners() -> TestWorld.ChunkSpec {
-            var chunk = TestWorld.chunk(x: 0, z: 0, palette: ["minecraft:stone"]) { _, _, _ in 0 }
-            var nbt = chunk.nbt.compound!
-            nbt["block_entities"] = .list((0..<205).map { i in .compound([
-                "id": .string("minecraft:mob_spawner"), "x": .int(Int32(i % 16)), "y": .int(12), "z": .int(Int32(i / 16)),
-                "SpawnData": .compound(["entity": .compound(["id": .string("minecraft:zombie")])]),
-            ]) })
-            chunk.nbt = .compound(nbt)
-            return chunk
-        }
-        let chunk = spawners(), url = try TestWorld.make(chunks: [chunk])
+        let chunks = try TestWorld.spawnerChunks(count: 205), url = try TestWorld.make(chunks: chunks)
         defer { try? FileManager.default.removeItem(at: url) }
         let nether = url.appendingPathComponent("dimensions/minecraft/the_nether/region")
         try FileManager.default.createDirectory(at: nether, withIntermediateDirectories: true)
-        try Data(TestWorld.regionFile([chunk])).write(to: nether.appendingPathComponent("r.0.0.mca"))
+        try Data(TestWorld.regionFile(chunks)).write(to: nether.appendingPathComponent("r.0.0.mca"))
         let defaults = TestDefaults.make()
         let resources = try await WorldResources(snapshot: try await WorldSnapshot.read(url), names: PlayerNames(defaults: defaults),
                                        savedSearches: SavedSearches(defaults: defaults), defaults: defaults, cacheRoot: nil)

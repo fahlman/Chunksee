@@ -293,12 +293,8 @@ import Testing
             content.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
-        func splitViews(in view: NSView) -> [NSSplitView] {
-            let own = (view as? NSSplitView).map { [$0] } ?? []
-            return own + view.subviews.flatMap { splitViews(in: $0) }
-        }
         func checkColumns(inspectorShown: Bool = false) throws {
-            let splits = splitViews(in: content)
+            let splits = nativeViews(of: NSSplitView.self, in: content)
             #expect(!splits.isEmpty)
             let items = splits.flatMap { ($0.delegate as? NSSplitViewController)?.splitViewItems ?? [] }
             let inspector = items.first { $0.behavior == .inspector }

@@ -33,6 +33,26 @@ nonisolated enum TestWorld {
             sections: [section], extra: ["yPos": .int(0)]))
     }
 
+    /// Distinct zombie spawners at y 12, up to 256 per chunk along x, with matching block states.
+    static func spawnerChunks(count: Int) throws -> [ChunkSpec] {
+        try (0..<((count + 255) / 256)).map { chunkIndex in
+            let occupants = min(256, count - chunkIndex * 256)
+            var chunk = Self.chunk(x: chunkIndex, z: 0,
+                palette: ["minecraft:air", "minecraft:stone", "minecraft:spawner"]) { x, y, z in
+                    if y < 12 { return 1 }
+                    return y == 12 && z * 16 + x < occupants ? 2 : 0
+                }
+            var fields = try #require(chunk.nbt.compound)
+            fields["block_entities"] = .list((0..<occupants).map { index in .compound([
+                "id": .string("minecraft:mob_spawner"),
+                "x": .int(Int32(chunkIndex * 16 + index % 16)), "y": .int(12), "z": .int(Int32(index / 16)),
+                "SpawnData": .compound(["entity": .compound(["id": .string("minecraft:zombie")])]),
+            ]) })
+            chunk.nbt = .compound(fields)
+            return chunk
+        }
+    }
+
     static func make(chunks: [ChunkSpec], dimensionSettings: [String: NBT] = [:]) throws -> URL {
         let root = try Fixtures.tempDirectory()
         let regionDir = root.appendingPathComponent("dimensions/minecraft/overworld/region")
