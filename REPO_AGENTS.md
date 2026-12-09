@@ -68,9 +68,10 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
   - Product, repository, project and app target: `Chunksee`.
   - Unit test target: `ChunkseeTests`.
   - Bundle identifier: `com.fahlsing.Chunksee`.
-- **Distribution:** Ryan approved GitHub releases on 2026-11-15 (#568). The first follows
-  completed foundation work and Ryan's test list, before Metal (#477). The repository stays
-  private; updates are manual. TestFlight (#138) is deferred and App Store (#74) stays on hold.
+- **Distribution:** Ryan approved GitHub releases on 2026-11-15 and public downloads for the
+  first signed build on 2026-12-09 ([#26](https://github.com/fahlman/Chunksee/issues/26#issuecomment-7560269318)).
+  The first release follows the foundation work and Ryan's test list, before Metal (#10).
+  Updates are manual. TestFlight (#4) is deferred and App Store (#3) stays on hold.
   Follow [RELEASING.md](RELEASING.md) for the exact archive, Developer ID export, notarization,
   verification and publication commands. Claude must approve each source PR and the release
   candidate before publication. Agents never launch the release's real bundle ID.
@@ -1905,7 +1906,7 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   Unregister and remove only that test copy afterwards.
 - **Automated GitHub checks:** none, because Ryan's projects run no hosted macOS CI. This was
   recorded on 2026-10-09.
-- **Releases:** use [RELEASING.md](RELEASING.md) and the recorded approval on #568. Ordinary
+- **Releases:** use [RELEASING.md](RELEASING.md) and the recorded approval on #26. Ordinary
   build/test commands never publish. Release archives use a separate DerivedData directory
   from tests, the ordinary app target in Release, and the published Kit pin. The Developer ID
   export must retain the existing entitlements, pass notarization and all recorded signature,

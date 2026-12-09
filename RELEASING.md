@@ -1,8 +1,11 @@
 # Releasing Chunksee
 
-Ryan approved GitHub releases in [#568](https://github.com/fahlman/Chunksee/issues/568).
-The first release follows the completed foundation and Ryan's test list, before Metal work.
-This repository stays private, so downloads require repository access. Updates are manual.
+When the first signed build is published, anyone can download it from
+[Chunksee Releases](https://github.com/fahlman/Chunksee/releases).
+Ryan approved public downloads in [#26](https://github.com/fahlman/Chunksee/issues/26#issuecomment-7560269318).
+Finish the foundation before publishing. Sidebar acceptance, Ryan's test list and the
+[shared sidebar change](https://github.com/fahlman/Chunksee/issues/33) precede the first release.
+Metal work follows it. Updates are manual.
 TestFlight and App Store distribution are separate, deferred work.
 
 Use Apple's archive/export and notarization tools below. The export options are checked in at
@@ -24,12 +27,13 @@ Before any build/test, read the reservation list named in the shared
 workflow, all of the list's comments, and the queued/running jobs. Respect the existing runtime
 handoff. Release preparation does not bypass a reservation.
 
-Use a clean, committed `main` checkout with the Kit pin already released. In #568 record:
+Use a clean, committed `main` checkout with the Kit pin already released. Record the following
+in [the release issue](https://github.com/fahlman/Chunksee/issues/26).
 
 - The full source commit, tree, version/build, intended tag, Kit version and resolved commit.
-- Each included source PR's Claude approval and matching merge tree; Claude's release approval
-  must name the final candidate commit and the checks. Ryan's standing publishing approval is
-  recorded in #568; it does not replace those reviews.
+- Each included source PR's Claude approval and matching merge tree. Claude's release approval
+  must name the final candidate commit and the checks. Ryan's standing publishing approval in
+  #26 applies after these reviews.
 - Required Release build/test results for that commit, toolchain and dependencies. Reuse valid
   results; otherwise run the documented commands below. Record the first release's completed
   foundation and Ryan's test list too. An archive alone is not the required test run.
@@ -227,22 +231,28 @@ gh release edit "$release_tag" --repo fahlman/Chunksee --draft=false
 gh release view "$release_tag" --repo fahlman/Chunksee --json url,tagName,isDraft,assets \
     > "$release_dir/published-release.json"
 mkdir "$release_dir/download-check"
-gh release download "$release_tag" --repo fahlman/Chunksee --dir "$release_dir/download-check" \
-    --pattern "$release_zip" --pattern "$release_zip.sha256"
+download_url="https://github.com/fahlman/Chunksee/releases/download/$release_tag"
+for asset in "$release_zip" "$release_zip.sha256"; do
+    curl --disable --fail --silent --show-error --location \
+        --output "$release_dir/download-check/$asset" "$download_url/$asset"
+done
 cmp "$release_dir/$release_zip.sha256" "$release_dir/download-check/$release_zip.sha256"
 (cd "$release_dir/download-check" && shasum -a 256 -c "$release_zip.sha256")
 ```
 
-Confirm `isDraft` is false, the tag resolves to the approved commit, and the downloaded hash
-matches before reporting availability. Link the published release and evidence from #568 and
-#469. If publication partially fails, inspect the existing draft/tag/assets and preserve the
+Confirm `isDraft` is false, the tag resolves to the approved commit, and the files download
+without signing in and match the recorded hashes. Link the published release and evidence from
+[#26](https://github.com/fahlman/Chunksee/issues/26) and the [foundation issue](https://github.com/fahlman/Chunksee/issues/9).
+If publication partially fails, inspect the existing draft/tag/assets and preserve the
 failure; never retag, overwrite assets or claim publication from an upload command alone.
 
 ## Installation and first launch
 
-Release notes tell Ryan to download the zip from GitHub, expand it, quit the old app and move
-`Chunksee.app` into Applications. He opens it himself. The release keeps the real bundle ID and
-uses his existing Chunksee container; agents must never launch it or reset that container.
-If macOS asks whether the newly signed app may access data from a previous version, explain
-that this concerns access to existing app data. Do not claim that such a prompt occurred unless
-Ryan sees it, and do not remove signatures, quarantine information or app data to bypass it.
+Release notes tell readers to download the zip from Chunksee Releases, expand it, quit any
+running copy of Chunksee and move `Chunksee.app` into Applications. They open it from there.
+For an update, explain that macOS may ask whether the newly signed app can access data from
+the previous version.
+
+The release uses the real bundle ID. Ryan opens it himself on his Mac. Agents must never
+launch it or reset its container. Report a permission prompt only if Ryan sees it. Never remove
+signatures, quarantine information or app data to bypass it.
