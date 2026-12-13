@@ -1911,6 +1911,13 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   from tests, the ordinary app target in Release, and the published Kit pin. The Developer ID
   export must retain the existing entitlements, pass notarization and all recorded signature,
   Gatekeeper and stapled-ticket checks before its zip is attached to a GitHub release.
+- **Ryan's worlds:** Ryan's real worlds are in
+  `~/Library/Application Support/minecraft/vanilla/release/saves/`. Agents may read them, but never
+  edit one without Ryan's permission. Use a copy for anything that could write to a world or open
+  it in Minecraft, including every in-app check and timing run.
+- **World backups:** go in `~/Library/Application Support/minecraft/vanilla/release/backups/`,
+  named as Minecraft names its own: `YYYY-MM-DD_HH-MM-SS_<World name>.zip`, holding the
+  `<World name>/` folder. Never overwrite a backup.
 
 ## Toolchain and platforms
 
