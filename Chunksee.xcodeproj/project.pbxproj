@@ -541,7 +541,7 @@
 			repositoryURL = "https://github.com/fahlman/ChunkseeKit.git";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.93.1;
+				minimumVersion = 0.94.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
