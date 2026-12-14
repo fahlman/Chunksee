@@ -1,0 +1,182 @@
+import AppKit
+import ApplicationServices
+import ChunkseeKit
+import SwiftUI
+import Testing
+@testable import ChunkseeTestHost
+
+// Share the serialized native-window suite so its zoom/inspector cases cannot cover this window.
+extension DocumentWindowTests {
+    @Test func elevenThousandSpawnersExpandAndSelectWithoutFreezing() async throws {
+        let count = 11_000
+        // Match the native probe: 42 full chunks and 248 entries in the last.
+        let root = try TestWorld.make(chunks: TestWorld.spawnerChunks(count: count))
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaults = TestDefaults.make()
+        let names = PlayerNames(defaults: defaults)
+        names.minecraft.usesGameArtwork = false
+        let session = try await WorldSession.open(root, names: names, defaults: defaults, cacheRoot: nil)
+        do {
+            await session.search.waitForIndex()
+            await session.resources.waitForRefresh()
+            let markers = session.presentation.selectedIndex.places.filter { $0.group == .spawner }
+            try #require(markers.count == count && Set(markers.map(\.id)).count == count)
+            try #require(session.presentation.spawnPoint == .zero)
+            let nearest = try #require(markers.first {
+                $0.blockPosition == BlockPosition(blockX: 0, blockY: 12, blockZ: 0)
+            })
+            session.visibility.places.remove(.spawner)
+            session.map?.setLightingMode(.daylight)
+            session.map?.setCastsShadows(false)
+
+            // Use the same real WorldView/hosting path as SidebarWidthTests. SwiftUI has no
+            // API for inspecting its backing outline's rows or driving its native disclosure.
+            let controller = NSHostingController(rootView: WorldView(session: session)
+                .environment(\.gameNames, session.resources.gameNames))
+            let window = NSWindow(contentViewController: controller)
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.tabbingMode = .disallowed
+            window.setContentSize(CGSize(width: 900, height: 650))
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            defer { window.close() }
+            // The test host isn't necessarily the active app, and a new window's occlusion state
+            // settles after layout. Ask once to come forward (activation can be declined; ordering
+            // front works even while inactive), then let the observed state decide readiness.
+            let unmet = SidebarWindowCondition()
+            do {
+                try await layoutStep("window setup (requires an unlocked, visible desktop)", window: window, action: {
+                    NSApp.activate()
+                    window.orderFrontRegardless()
+                }, ready: {
+                    unmet.problem = nativeViews(of: NSOutlineView.self, in: controller.view).isEmpty
+                        ? "the sidebar outline does not exist yet" : sidebarWindowProblem(window)
+                    return unmet.problem == nil
+                })
+            } catch {
+                Issue.record("Window setup's last unmet condition: \(unmet.problem ?? "none")")
+                throw error
+            }
+            try requireVisibleWindow(window)
+            await session.map?.waitUntilIdle()
+
+            // Materialize SwiftUI's own accessibility tree, as MapContextMenuTests does.
+            let activation = await Task.detached {
+                var windows: CFTypeRef?
+                return AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()),
+                    kAXWindowsAttribute as CFString, &windows).rawValue
+            }.value
+            try #require(activation == AXError.success.rawValue, "The test host's accessibility tree is unavailable")
+            let outlines = nativeViews(of: NSOutlineView.self, in: controller.view)
+            try #require(outlines.count == 1)
+            let outline = try #require(outlines.first)
+            let group = try disclosure(in: outline, title: PlaceGroup.spawner.name(in: session.resources.gameNames))
+            let item = try #require(outline.item(atRow: group.row))
+            let collapsedRows = outline.numberOfRows
+            try #require(!outline.isItemExpanded(item))
+            try requireVisibleWindow(window)
+
+            try await layoutStep("expand 11,000 spawners", window: window, action: {
+                group.cell.performClick(group.view)
+            }, ready: {
+                outline.item(atRow: group.row).map { outline.isItemExpanded($0) } == true
+                    && outline.numberOfRows == collapsedRows + count
+                    && outline.rowView(atRow: group.row + 1, makeIfNecessary: false) != nil
+            })
+            try requireVisibleWindow(window)
+            let parentLevel = outline.level(forRow: group.row)
+            for row in (group.row + 1)...(group.row + count) {
+                try #require(outline.level(forRow: row) == parentLevel + 1)
+            }
+            if group.row + count + 1 < outline.numberOfRows {
+                try #require(outline.level(forRow: group.row + count + 1) <= parentLevel)
+            }
+
+            let firstRow = group.row + 1
+            try await layoutStep("select a spawner in the large group", window: window, action: {
+                outline.selectRowIndexes(IndexSet(integer: firstRow), byExtendingSelection: false)
+            }, ready: {
+                outline.selectedRow == firstRow && session.selection.sidebarSelection == .place(nearest.id)
+                    && session.selection.isInspectorShown && session.visibility.places.contains(.spawner)
+                    && outline.item(atRow: group.row).map { outline.isItemExpanded($0) } == true
+                    && outline.numberOfRows == collapsedRows + count
+                    && nativeViews(of: NSSplitView.self, in: controller.view)
+                        .flatMap { ($0.delegate as? NSSplitViewController)?.splitViewItems ?? [] }
+                        .contains { $0.behavior == .inspector && !$0.isCollapsed
+                            && !$0.viewController.view.isHiddenOrHasHiddenAncestor }
+            })
+            try requireVisibleWindow(window)
+            #expect(outline.visibleRect.intersects(outline.rect(ofRow: firstRow)))
+        } catch {
+            session.close()
+            await session.waitUntilClosed()
+            await names.minecraft.waitUntilIdle()
+            throw error
+        }
+        session.close()
+        await session.waitUntilClosed()
+        await names.minecraft.waitUntilIdle()
+    }
+
+    private func disclosure(in outline: NSOutlineView, title: String) throws
+        -> (row: Int, cell: NSButtonCell, view: NSView) {
+        try #require(outline.numberOfRows > 0 && outline.numberOfRows <= 128)
+        var matches: [(Int, NSButtonCell, NSView)] = []
+        for row in 0..<outline.numberOfRows {
+            guard let rowView = outline.rowView(atRow: row, makeIfNecessary: false) else { continue }
+            var nodes: [AnyObject] = [], pending: [AnyObject] = [rowView], seen: Set<ObjectIdentifier> = []
+            while let node = pending.popLast() {
+                guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
+                try #require(nodes.count < 64, "The collapsed sidebar row's accessibility traversal was incomplete")
+                nodes.append(node)
+                pending += (node.accessibilityChildren?() ?? []).map { $0 as AnyObject }
+            }
+            guard nodes.contains(where: { ($0.accessibilityLabel?() ?? "").contains(title) }) else { continue }
+            let disclosures = nodes.filter { $0.accessibilityRole?() == NSAccessibility.Role.disclosureTriangle }
+            try #require(disclosures.count == 1)
+            let cell = try #require(disclosures.first as? NSButtonCell)
+            let view = try #require(cell.controlView)
+            try #require(view.window === outline.window && outline.row(for: view) == row)
+            try #require(cell.isEnabled && cell.action != nil)
+            matches.append((row, cell, view))
+        }
+        try #require(matches.count == 1, "Expected one visible Monster Spawners disclosure control")
+        return try #require(matches.first)
+    }
+
+    private func requireVisibleWindow(_ window: NSWindow) throws {
+        let problem = sidebarWindowProblem(window)
+        try #require(problem == nil,
+                     "Sidebar test window is not usable on screen (\(problem ?? "")); check the unlocked desktop, awake display and open lid")
+    }
+
+    /// Large-sidebar steps share the native layout wait. The ceiling catches the minutes-long
+    /// regression; the separate native run owns the one-second target.
+    private func layoutStep(_ name: String, window: NSWindow, action: () throws -> Void,
+                            ready: @escaping @MainActor () -> Bool,
+                            sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        try await nativeLayoutStep("Large sidebar regression: \(name)", window: window, limit: .seconds(10),
+                                   action: action, ready: ready, sourceLocation: sourceLocation)
+    }
+}
+
+/// The first reason the test window isn't usable on screen, or nil. Setup waits on this and
+/// every later step asserts it, so both apply the same conditions.
+@MainActor private func sidebarWindowProblem(_ window: NSWindow) -> String? {
+    guard window.windowNumber > 0 else { return "the window has no window number" }
+    guard window.isVisible else { return "the window is not visible" }
+    guard !window.isMiniaturized else { return "the window is minimized" }
+    guard window.isOnActiveSpace else { return "the window is not on the active Space" }
+    guard window.occlusionState.contains(.visible) else { return "the window is occluded" }
+    let listed = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
+    guard listed?.contains(where: { ($0[kCGWindowIsOnscreen as String] as? Bool) == true }) == true else {
+        return "the window server does not list the window on screen"
+    }
+    return nil
+}
+
+/// The last unmet window-setup condition, kept so a setup timeout says which one it was.
+@MainActor private final class SidebarWindowCondition {
+    var problem: String? = "not yet checked"
+}

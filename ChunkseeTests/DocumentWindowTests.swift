@@ -293,12 +293,8 @@ import Testing
             content.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
-        func splitViews(in view: NSView) -> [NSSplitView] {
-            let own = (view as? NSSplitView).map { [$0] } ?? []
-            return own + view.subviews.flatMap { splitViews(in: $0) }
-        }
         func checkColumns(inspectorShown: Bool = false) throws {
-            let splits = splitViews(in: content)
+            let splits = nativeViews(of: NSSplitView.self, in: content)
             #expect(!splits.isEmpty)
             let items = splits.flatMap { ($0.delegate as? NSSplitViewController)?.splitViewItems ?? [] }
             let inspector = items.first { $0.behavior == .inspector }
@@ -323,7 +319,14 @@ import Testing
             try checkColumns(inspectorShown: true)
             await animate { session.selection.inspector = nil }
             try checkColumns()
-            #expect(window.contentMinSize.width <= closedMinimum.width + 1)
+            // Closing the inspector lowers the window's minimum through the native split view,
+            // which can finish after SwiftUI's animation does (Chunksee#41). Wait for it, so a
+            // minimum that never comes back down still fails, but a slow update doesn't.
+            let closingMinimum = window.contentMinSize
+            try await nativeLayoutStep("Document minimum after closing the inspector", window: window,
+                                       limit: .seconds(5), action: {},
+                                       ready: { window.contentMinSize.width <= closedMinimum.width + 1 })
+            print("Document inspector closed: minimum at first read=\(closingMinimum), settled=\(window.contentMinSize)")
             // Revisit the original small size after the inspector made the window larger.
             window.setContentSize(smallSize)
             content.layoutSubtreeIfNeeded()

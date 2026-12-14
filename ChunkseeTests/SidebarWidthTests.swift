@@ -19,11 +19,7 @@ import Testing
             controller.view.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
 
-            func splitViews(in view: NSView) -> [NSSplitView] {
-                let own = (view as? NSSplitView).map { [$0] } ?? []
-                return own + view.subviews.flatMap { splitViews(in: $0) }
-            }
-            let splits = splitViews(in: controller.view)
+            let splits = nativeViews(of: NSSplitView.self, in: controller.view)
             let split = try #require(splits.first {
                 ($0.delegate as? NSSplitViewController)?.splitViewItems.contains { $0.behavior == .sidebar } == true
             })

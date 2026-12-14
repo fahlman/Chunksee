@@ -222,10 +222,6 @@ import Testing
         window.setContentSize(CGSize(width: 1200, height: 800))
         window.orderFront(nil)
         defer { window.close() }
-        func splitViews(in view: NSView) -> [NSSplitView] {
-            let own = (view as? NSSplitView).map { [$0] } ?? []
-            return own + view.subviews.flatMap { splitViews(in: $0) }
-        }
         let content = try #require(window.contentView)
 
         func frames(of node: AnyObject) -> [(label: String, frame: CGRect)] {
@@ -254,7 +250,7 @@ import Testing
                 return AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), kAXWindowsAttribute as CFString, &windows).rawValue
             }.value
             try #require(activation == AXError.success.rawValue)
-            let splits = splitViews(in: content)
+            let splits = nativeViews(of: NSSplitView.self, in: content)
             #expect(!splits.isEmpty)
             for split in splits {
                 let bounds = split.convert(split.bounds, to: content)
