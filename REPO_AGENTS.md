@@ -110,11 +110,18 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
     read or migrated because their contents may belong to a different dimension. Dimensions
     rebuild cached data once; existing world-level pruning reclaims old directories.
 - **Dependency:** ChunkseeKit (`https://github.com/fahlman/ChunkseeKit.git`), pinned "up to next
-  minor" from `0.93.1`, resolved to `0.93.1` (`9b9f5ace8a48f84dd73f4fc8770c3a6d2414f24c`).
+  minor" from `0.94.0`, resolved to `0.94.0` (`074d6ada90ac75951f0bab76b16f33ee0fc1d523`).
   - ChunkseeKit releases are annotated semver tags, and each tag needs Ryan's approval (see
     ChunkseeKit's `REPO_AGENTS.md`).
   - `Package.resolved` is tracked, so every build resolves the same ChunkseeKit commit.
   - Release order: tag ChunkseeKit first, then bump the pin here.
+  - Kit 0.94.0 reads the final Minecraft 26.4: one-name biome palettes take their chunk's layout
+    (per-block under `status`, cells under `Status`), save upgrades follow 26.4's textual
+    namespace rule, game JSON reads integers past the long range, and the generated game facts
+    come from the final 26.4 client. Terrain interpretation revision 4 and assets revision 3 change
+    the cache identities the app already keys on (`Chunk`, `GameAssets` and `RegionFacts`
+    interpretation versions), so drawn tiles, scans, block counts and dark spots rebuild once;
+    no app cache code changes.
   - Kit 0.93.1 reports an unreadable portal-data folder as a read failure instead of an empty
     result. The app does not use the changed standalone portal query; its region-fact path and
     cache interpretation versions are unchanged, so this patch adoption adds no cache rebuild.
