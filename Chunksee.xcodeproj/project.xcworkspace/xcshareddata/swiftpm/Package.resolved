@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/fahlman/ChunkseeKit.git",
       "state" : {
-        "revision" : "9b9f5ace8a48f84dd73f4fc8770c3a6d2414f24c",
-        "version" : "0.93.1"
+        "revision" : "074d6ada90ac75951f0bab76b16f33ee0fc1d523",
+        "version" : "0.94.0"
       }
     }
   ],
