@@ -2,7 +2,6 @@ import AppKit
 import ApplicationServices
 import ChunkseeKit
 import SwiftUI
-import Synchronization
 import Testing
 @testable import ChunkseeTestHost
 
@@ -152,81 +151,13 @@ extension DocumentWindowTests {
                      "Sidebar test window is not usable on screen (\(problem ?? "")); check the unlocked desktop, awake display and open lid")
     }
 
+    /// Large-sidebar steps share the native layout wait. The ceiling catches the minutes-long
+    /// regression; the separate native run owns the one-second target.
     private func layoutStep(_ name: String, window: NSWindow, action: () throws -> Void,
                             ready: @escaping @MainActor () -> Bool,
                             sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        let content = try #require(window.contentView)
-        let completion = SidebarStepCompletion()
-        let (results, result) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let (armed, arm) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let observer = try #require(CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,
-            CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
-                // This observer is installed only on the main run loop. Force the real native
-                // layout before testing readiness; a changed model or row count alone is insufficient.
-                MainActor.assumeIsolated {
-                    guard !completion.isFinished else { return }
-                    content.layoutSubtreeIfNeeded()
-                    window.displayIfNeeded()
-                    if ready(), completion.finish() { result.yield(true); result.finish() }
-                }
-            })
-        let start = ContinuousClock.now
-        // This catches the minutes-long regression; the separate native run owns the one-second target.
-        let limit = Duration.seconds(10)
-        let deadline = start.advanced(by: limit)
-        // A structured child keeps Swift Testing's task-local issue attribution. @concurrent
-        // keeps its deadline independent of a blocked main actor; scope exit cancels and joins it.
-        async let _: Void = Self.watchDeadline(name, deadline: deadline, limit: limit, completion: completion,
-                                               arm: arm, result: result, sourceLocation: sourceLocation)
-        for await _ in armed { break }
-        try Task.checkCancellation()
-        try #require(!completion.isFinished && ContinuousClock.now < deadline,
-                     "The sidebar deadline expired before its action could start", sourceLocation: sourceLocation)
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        defer {
-            _ = completion.finish()
-            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
-            CFRunLoopObserverInvalidate(observer)
-            result.finish()
-        }
-        try action()
-        for await completed in results {
-            try #require(completed, "Native sidebar step exceeded its regression deadline", sourceLocation: sourceLocation)
-            // Also catch a late completion if the deadline task itself was delayed by the host.
-            try #require(ContinuousClock.now <= deadline, "Native sidebar step exceeded \(limit)", sourceLocation: sourceLocation)
-            print("Large sidebar regression: \(name), elapsed=\(start.duration(to: .now))")
-            return
-        }
-        throw CancellationError()
-    }
-
-    @concurrent nonisolated private static func watchDeadline(
-        _ name: String, deadline: ContinuousClock.Instant, limit: Duration, completion: SidebarStepCompletion,
-        arm: AsyncStream<Void>.Continuation, result: AsyncStream<Bool>.Continuation,
-        sourceLocation: SourceLocation
-    ) async {
-        arm.yield(())
-        arm.finish()
-        do { try await ContinuousClock().sleep(until: deadline) }
-        catch { return }
-        guard completion.finish() else { return }
-        // Record here, without hopping back to the main actor. AppKit's synchronous layout
-        // cannot be safely interrupted; the test runner still owns the whole-process timeout.
-        Issue.record("Large sidebar regression: \(name) did not finish within \(limit)", sourceLocation: sourceLocation)
-        result.yield(false)
-        result.finish()
-    }
-}
-
-private nonisolated final class SidebarStepCompletion: Sendable {
-    private let finished = Mutex(false)
-    var isFinished: Bool { finished.withLock { $0 } }
-    func finish() -> Bool {
-        finished.withLock {
-            guard !$0 else { return false }
-            $0 = true
-            return true
-        }
+        try await nativeLayoutStep("Large sidebar regression: \(name)", window: window, limit: .seconds(10),
+                                   action: action, ready: ready, sourceLocation: sourceLocation)
     }
 }
 

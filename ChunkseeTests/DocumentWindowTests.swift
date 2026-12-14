@@ -319,7 +319,14 @@ import Testing
             try checkColumns(inspectorShown: true)
             await animate { session.selection.inspector = nil }
             try checkColumns()
-            #expect(window.contentMinSize.width <= closedMinimum.width + 1)
+            // Closing the inspector lowers the window's minimum through the native split view,
+            // which can finish after SwiftUI's animation does (Chunksee#41). Wait for it, so a
+            // minimum that never comes back down still fails, but a slow update doesn't.
+            let closingMinimum = window.contentMinSize
+            try await nativeLayoutStep("Document minimum after closing the inspector", window: window,
+                                       limit: .seconds(5), action: {},
+                                       ready: { window.contentMinSize.width <= closedMinimum.width + 1 })
+            print("Document inspector closed: minimum at first read=\(closingMinimum), settled=\(window.contentMinSize)")
             // Revisit the original small size after the inspector made the window larger.
             window.setContentSize(smallSize)
             content.layoutSubtreeIfNeeded()
