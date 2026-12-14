@@ -42,10 +42,23 @@ extension DocumentWindowTests {
             window.center()
             window.makeKeyAndOrderFront(nil)
             defer { window.close() }
-            try await layoutStep("window setup (requires an unlocked, visible desktop)", window: window,
-                                 action: {}, ready: {
-                !nativeViews(of: NSOutlineView.self, in: controller.view).isEmpty
-            })
+            // The test host isn't necessarily the active app, and a new window's occlusion state
+            // settles after layout. Ask once to come forward (activation can be declined; ordering
+            // front works even while inactive), then let the observed state decide readiness.
+            let unmet = SidebarWindowCondition()
+            do {
+                try await layoutStep("window setup (requires an unlocked, visible desktop)", window: window, action: {
+                    NSApp.activate()
+                    window.orderFrontRegardless()
+                }, ready: {
+                    unmet.problem = nativeViews(of: NSOutlineView.self, in: controller.view).isEmpty
+                        ? "the sidebar outline does not exist yet" : sidebarWindowProblem(window)
+                    return unmet.problem == nil
+                })
+            } catch {
+                Issue.record("Window setup's last unmet condition: \(unmet.problem ?? "none")")
+                throw error
+            }
             try requireVisibleWindow(window)
             await session.map?.waitUntilIdle()
 
@@ -134,12 +147,9 @@ extension DocumentWindowTests {
     }
 
     private func requireVisibleWindow(_ window: NSWindow) throws {
-        try #require(window.windowNumber > 0, "The sidebar test has no native window")
-        let listed = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
-        let onScreen = listed?.contains { ($0[kCGWindowIsOnscreen as String] as? Bool) == true } == true
-        try #require(window.isVisible && !window.isMiniaturized && window.isOnActiveSpace
-                     && window.occlusionState.contains(.visible) && onScreen,
-                     "Sidebar test window is not usable on screen; check the unlocked desktop, awake display and open lid")
+        let problem = sidebarWindowProblem(window)
+        try #require(problem == nil,
+                     "Sidebar test window is not usable on screen (\(problem ?? "")); check the unlocked desktop, awake display and open lid")
     }
 
     private func layoutStep(_ name: String, window: NSWindow, action: () throws -> Void,
@@ -218,4 +228,24 @@ private nonisolated final class SidebarStepCompletion: Sendable {
             return true
         }
     }
+}
+
+/// The first reason the test window isn't usable on screen, or nil. Setup waits on this and
+/// every later step asserts it, so both apply the same conditions.
+@MainActor private func sidebarWindowProblem(_ window: NSWindow) -> String? {
+    guard window.windowNumber > 0 else { return "the window has no window number" }
+    guard window.isVisible else { return "the window is not visible" }
+    guard !window.isMiniaturized else { return "the window is minimized" }
+    guard window.isOnActiveSpace else { return "the window is not on the active Space" }
+    guard window.occlusionState.contains(.visible) else { return "the window is occluded" }
+    let listed = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
+    guard listed?.contains(where: { ($0[kCGWindowIsOnscreen as String] as? Bool) == true }) == true else {
+        return "the window server does not list the window on screen"
+    }
+    return nil
+}
+
+/// The last unmet window-setup condition, kept so a setup timeout says which one it was.
+@MainActor private final class SidebarWindowCondition {
+    var problem: String? = "not yet checked"
 }
