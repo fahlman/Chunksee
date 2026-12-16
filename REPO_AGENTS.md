@@ -1896,6 +1896,47 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   test enters the main-actor model with immediate tasks so all requests join before cancellation.
 - **Required checks:** `build` and `test` must both pass on the commit you publish, resolving
   ChunkseeKit from its pinned tag. A local package override doesn't prove a change.
+  - **Fast check for changes with no window or UI behavior.** Some changes touch nothing that a
+    window, menu, sidebar, inspector or other on-screen behavior depends on: documentation, build
+    settings such as the minimum macOS, or model or reading code that no view reads differently.
+    For these, the required `test` may be the fast subset below. It skips the suites that open real
+    windows, so it doesn't need an untouched, unlocked Mac. `build` is unchanged:
+
+    ```sh
+    xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release test ENABLE_TESTABILITY=YES \
+      -skip-testing:ChunkseeTests/DocumentTitleTests -skip-testing:ChunkseeTests/DocumentWindowTests \
+      -skip-testing:ChunkseeTests/MapContextMenuTests -skip-testing:ChunkseeTests/SavedDataVisibilityTests \
+      -skip-testing:ChunkseeTests/SidebarWidthTests -skip-testing:ChunkseeTests/WorldVersionNoticeTests
+    ```
+
+    These are the suites that create or order windows, read window controllers or use the
+    Accessibility API. `LargeSidebarTests` is part of `DocumentWindowTests`. A new suite that does
+    any of these joins the list in the same change.
+
+    The full `test` is still required for any change that:
+    - touches app sources that views, windows, menus or their layout depend on;
+    - affects what the skipped suites cover. Some of their tests open no window, so this includes
+      saved-seed visibility, world version notices, refresh and rendering, and map context-menu
+      commands;
+    - touches anything the skipped suites rely on: shared test helpers such as `TestViews.swift`
+      and `TestWorld.swift`, fixtures, `ChunkseeTestHost`, the scheme, or this list;
+    - adds a native-window, window-controller or Accessibility test to any suite, including one
+      that has none yet.
+
+    If the impact is unclear, run the full `test`. The PR says which check ran and why the fast
+    check was enough. The reviewer may ask for the full `test`.
+
+    **Before first use on each Xcode version, verify the selection.** On one commit, run the full
+    `test` and the fast subset. Then compare the executed test identifiers, including
+    parameterized cases and `LargeSidebarTests`. The only omissions must be the six suites, the
+    retained tests must pass, and no window may appear. Record the comparison where the change is
+    reviewed. Until that record exists for the Xcode in use, the full `test` and its hands-off
+    rule apply to every change.
+  - **Which runs need an untouched Mac:** the full `test`, any focused run of the window suites
+    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC, with no
+    full-screen app and nobody using it. So they need a booked hands-off slot. `build` and the
+    fast `test` (once verified as above) don't, though they still go through the shared-Mac
+    booking for the time they use.
 - **Launch smoke check:** build, then `open` the app from DerivedData. Confirm it keeps running
   without an automatic Open panel or a new document when there is nothing to restore. Check that
   File ▸ Open shows its native panel, Cancel leaves the app running, and clicking its Dock icon
