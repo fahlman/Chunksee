@@ -1896,6 +1896,26 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   test enters the main-actor model with immediate tasks so all requests join before cancellation.
 - **Required checks:** `build` and `test` must both pass on the commit you publish, resolving
   ChunkseeKit from its pinned tag. A local package override doesn't prove a change.
+  - **Fast check for changes with no window or UI behavior.** Some changes touch nothing that a
+    window, menu, sidebar, inspector or other on-screen behavior depends on: documentation, build
+    settings such as the minimum macOS, or model or reading code that no view reads differently.
+    For these, the required `test` is the fast subset below. It skips the suites that open real
+    windows, so it doesn't need an untouched, unlocked Mac. `build` is unchanged:
+
+    ```sh
+    xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release test ENABLE_TESTABILITY=YES \
+      -skip-testing:ChunkseeTests/DocumentTitleTests -skip-testing:ChunkseeTests/DocumentWindowTests \
+      -skip-testing:ChunkseeTests/MapContextMenuTests -skip-testing:ChunkseeTests/SavedDataVisibilityTests \
+      -skip-testing:ChunkseeTests/SidebarWidthTests -skip-testing:ChunkseeTests/WorldVersionNoticeTests
+    ```
+
+    These are the suites that create or order windows, read window controllers or use the
+    Accessibility API. `LargeSidebarTests` is part of `DocumentWindowTests`. A new suite that does
+    any of these joins the list in the same change.
+
+    Any change to app sources that views, windows, menus or their layout depend on still runs the
+    full `test`. So does any change to these suites. If unsure, run the full `test`. The PR says
+    which check ran and why the fast check was enough. The reviewer may ask for the full `test`.
 - **Launch smoke check:** build, then `open` the app from DerivedData. Confirm it keeps running
   without an automatic Open panel or a new document when there is nothing to restore. Check that
   File ▸ Open shows its native panel, Cancel leaves the app running, and clicking its Dock icon
