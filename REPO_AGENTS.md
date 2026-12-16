@@ -1916,6 +1916,10 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
     Any change to app sources that views, windows, menus or their layout depend on still runs the
     full `test`. So does any change to these suites. If unsure, run the full `test`. The PR says
     which check ran and why the fast check was enough. The reviewer may ask for the full `test`.
+  - **Which runs need an untouched Mac:** the full `test`, any focused run of the window suites
+    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC, with no
+    full-screen app and nobody using it. So they need a booked hands-off slot. `build` and the
+    fast `test` don't, though they still go through the shared-Mac booking for the time they use.
 - **Launch smoke check:** build, then `open` the app from DerivedData. Confirm it keeps running
   without an automatic Open panel or a new document when there is nothing to restore. Check that
   File ▸ Open shows its native panel, Cancel leaves the app running, and clicking its Dock icon
