@@ -1868,13 +1868,18 @@ Tools these commands and the hands-off runs need, where they are, and how to rec
   `sudo port install gh`, which Ryan runs.
 - **Desktop check:** `frames523` with `/usr/bin/jq` (part of macOS):
   `frames523 windows <WindowManager pid> | jq '[.windows[] | select(.title == "Fullscreen Backdrop" and .onScreen)] | length'`.
-  The tool is `~/Developer/Chunksee-runs/claude-523-impl-1/run-6/bin/frames523`, built from the
-  reviewed `frames523.swift` beside it (SHA-256 `cc6717e1906f5dcb6a3756ec5452df827c725a5e2ffa659a95c332cef6a60aa6`).
-  If it's missing, rebuild it from that file with
-  `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o frames523`
-  and check the source's SHA-256 first.
-- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh`. Exit 0 means
-  nothing is ACTIVE. Callers check its exit status, not only its output.
+  The tool is `~/Developer/Chunksee-runs/claude-523-impl-1/run-6/bin/frames523`. It is built from
+  the reviewed `~/Developer/Chunksee-runs/claude-523-impl-1/frames523.swift` (SHA-256
+  `cc6717e1906f5dcb6a3756ec5452df827c725a5e2ffa659a95c332cef6a60aa6`). If the tool is missing,
+  check the source's SHA-256, then rebuild it from `~/Developer/Chunksee-runs/claude-523-impl-1`:
+  `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o run-6/bin/frames523`.
+  If the source is missing or its hash differs, the desktop check can't run, and a run that
+  needs it doesn't start.
+- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
+  `f02e5aef1b2a2702ad5756f5e241b22f39fb125855240d2d2b5131ae5f213a31`). It exits 0 when nothing is
+  ACTIVE and 1 when something is. Callers check its exit status, not only its output. Its full
+  text is kept in [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it
+  from there and check the hash.
 
 Ryan requires Release for builds and launches unless he specifically requests Debug. The Codex
 Run action uses `script/build_and_run.sh`, which defaults to Release and quits through AppKit
