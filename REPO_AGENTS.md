@@ -1933,10 +1933,18 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
     reviewed. Until that record exists for the Xcode in use, the full `test` and its hands-off
     rule apply to every change.
   - **Which runs need an untouched Mac:** the full `test`, any focused run of the window suites
-    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC, with no
-    full-screen app and nobody using it. So they need a booked hands-off slot. `build` and the
-    fast `test` (once verified as above) don't, though they still go through the shared-Mac
-    booking for the time they use.
+    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC and nobody
+    using it. So they need a booked hands-off slot. `build` and the fast `test` (once verified as
+    above) don't, though they still go through the shared-Mac booking for the time they use.
+  - **A full-screen app may stay open.** These tests open their windows from inside the test
+    host. macOS can decline that kind of activation, so their windows stay on the desktop Space
+    while a full-screen app is in front, and the visibility checks fail. Before starting, the run
+    switches the screen to the desktop with `open -a Finder`, the same as clicking Finder in the
+    Dock. It starts only once no full-screen app is in front, and stops if the switch didn't
+    take. It never closes, quits, resizes or takes apps or windows out of full screen, and never
+    changes system settings or Automation Mode. If Finder has no window open, macOS may open one.
+    Because this changes what's on screen, it runs only in a slot booked on AgentGuidelines#22 as
+    exclusive and screen, with Ryan present. The tests' own visibility checks don't change.
 - **Launch smoke check:** build, then `open` the app from DerivedData. Confirm it keeps running
   without an automatic Open panel or a new document when there is nothing to restore. Check that
   File ▸ Open shows its native panel, Cancel leaves the app running, and clicking its Dock icon
