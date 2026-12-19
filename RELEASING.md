@@ -205,8 +205,9 @@ Resolve any findings before tagging or publishing. Check that the remote commit,
 and artifact still match that approval. Existing tags/releases are immutable; stop on a collision.
 
 Prepare `tag-message.txt` and `release-notes.md` in `release_dir`, beginning each GitHub-facing
-record with `[Codex]` or `[Claude]`. The notes include the version/build, macOS 27 requirement,
-Apple silicon requirement, source/tag, Kit pin, meaningful changes, known limits and SHA-256.
+record with `[Codex]` or `[Claude]`. The notes include the version/build, the minimum macOS (the
+app's `MACOSX_DEPLOYMENT_TARGET`, now macOS 27.3), Apple silicon requirement, source/tag,
+Kit pin, meaningful changes, known limits and SHA-256.
 For the first release, explain installation and the first-launch point in the section below.
 Use file arguments so newlines and literal text survive the CLI.
 
