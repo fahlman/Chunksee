@@ -8,24 +8,26 @@ final class WorldWatcher {
     private var stream: FSEventStreamRef?
     private let box: Box
 
-    /// The C callback can't capture context, so the handler travels through `info` in a box.
+    /// The C callback can't capture context, so the folder and handler travel through `info` in a box.
     private final class Box {
+        let folder: URL
         let handler: ([URL]) -> Void
-        init(_ handler: @escaping ([URL]) -> Void) { self.handler = handler }
+        init(_ folder: URL, _ handler: @escaping ([URL]) -> Void) { self.folder = folder; self.handler = handler }
     }
 
     /// Starts watching `folder`; `handler` gets the changed files' URLs.
     init?(folder: URL, handler: @escaping ([URL]) -> Void) {
-        box = Box(handler)
+        box = Box(folder, handler)
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(box).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
-        let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
+        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
             guard let info else { return }
             let paths = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
-            let urls = paths.prefix(count).map { URL(fileURLWithPath: $0) }
+            let flags = Array(UnsafeBufferPointer(start: flags, count: count))
             // The stream's dispatch queue is the main queue.
             MainActor.assumeIsolated {
-                Unmanaged<Box>.fromOpaque(info).takeUnretainedValue().handler(urls)
+                let box = Unmanaged<Box>.fromOpaque(info).takeUnretainedValue()
+                box.handler(WorldWatcher.changedFiles(paths, flags: flags, in: box.folder))
             }
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
@@ -34,6 +36,13 @@ final class WorldWatcher {
         self.stream = stream
         FSEventStreamSetDispatchQueue(stream, .main)
         FSEventStreamStart(stream)
+    }
+
+    /// After a burst, macOS may name only a parent folder, or drop changes, and mark the notice
+    /// MustScanSubDirs. Anything under the watched folder may have changed then, so report the folder itself.
+    nonisolated static func changedFiles(_ paths: [String], flags: [FSEventStreamEventFlags], in folder: URL) -> [URL] {
+        let rescan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+        return zip(paths, flags).map { path, flags in flags & rescan == 0 ? URL(fileURLWithPath: path) : folder }
     }
 
     func stop() {

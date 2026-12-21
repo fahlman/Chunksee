@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreServices
 import Foundation
 import ChunkseeKit
 import SwiftUI
@@ -564,6 +565,20 @@ import Testing
             if seen.contains(where: { $0.lastPathComponent == "r.0.0.mca" }) { break }
         }
         #expect(seen.contains { $0.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path })
+    }
+
+    @Test func aRescanNoticeReportsTheWholeWatchedFolder() {
+        let folder = URL(filePath: "/worlds/Home", directoryHint: .isDirectory), region = "/worlds/Home/region/r.0.0.mca"
+        let rescan = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+        let dropped = rescan | FSEventStreamEventFlags(kFSEventStreamEventFlagUserDropped)
+        let modified = FSEventStreamEventFlags(kFSEventStreamEventFlagItemModified)
+        #expect(WorldWatcher.changedFiles([region], flags: [modified], in: folder).map(\.path) == [region])
+        // macOS can name a folder inside or above the watched one.
+        for path in ["/worlds/Home/dimensions", "/worlds", "/"] {
+            for flags in [rescan, dropped] {
+                #expect(WorldWatcher.changedFiles([region, path], flags: [modified, flags], in: folder) == [URL(fileURLWithPath: region), folder])
+            }
+        }
     }
 
     @Test func sessionRefreshesRegionsAndPlayers() async throws {
