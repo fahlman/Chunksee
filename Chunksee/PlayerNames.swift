@@ -14,6 +14,11 @@ nonisolated struct MojangProfiles: Sendable {
         case unexpectedStatus(Int)
     }
 
+    /// No network or a rate limit, so asking about the next player now would fail the same way.
+    static func affectsEveryPlayer(_ error: any Error) -> Bool {
+        error is URLError || error as? LookupError == .unexpectedStatus(429)
+    }
+
     static func profileURL(for uuid: UUID) -> URL {
         let hex = uuid.uuidString.lowercased().replacingOccurrences(of: "-", with: "")
         return URL(string: "https://sessionserver.mojang.com/session/minecraft/profile/\(hex)")!
@@ -67,7 +72,14 @@ final class PlayerNames {
     @ObservationIgnored private var localGeneration = UUID()
     @ObservationIgnored private var localTask: Task<Void, Never>?
     @ObservationIgnored private var onlineGeneration = UUID()
+    /// Players being asked about, or already answered: a name, or no such profile.
     @ObservationIgnored private var attempted: Set<UUID> = []
+    /// Players whose request failed, asked about again together after a pause.
+    @ObservationIgnored private var unanswered: Set<UUID> = []
+    @ObservationIgnored private var retries = 0
+    @ObservationIgnored private var isRetryScheduled = false
+    static let retryDelays: [Duration] = [.seconds(60), .seconds(300), .seconds(900)]
+    @ObservationIgnored var waitBeforeRetry: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     private enum Keys {
         static let looksUpOnline = "looksUpPlayerNamesOnline"
@@ -152,37 +164,78 @@ final class PlayerNames {
         return UserCache.names(under: folder).mapValues(\.name)
     }
 
-    /// Tries unknown UUIDs once per permission session. Each batch checks permission before
-    /// sending the next request and before saving its answer, including after Clear Names.
+    /// Asks once per permission session for each player Mojang answers about. A failed request is no
+    /// answer: that player is asked about again after a pause, or when another request arrives.
     func lookUp(_ uuids: [UUID]) async {
+        retries = 0
+        await ask(about: uuids)
+    }
+
+    /// Each batch checks permission before sending the next request and before saving its answer,
+    /// including after Clear Names.
+    private func ask(about uuids: [UUID]) async {
         guard looksUpOnline, !Task.isCancelled else { return }
         let generation = onlineGeneration, mojang = mojang
         guard let task = onlineWork.start(priority: nil, operation: { [weak self] in
-            for uuid in uuids {
+            for (index, uuid) in uuids.enumerated() {
                 guard !Task.isCancelled, let self, self.looksUpOnline, self.onlineGeneration == generation else { return }
                 guard self.name(for: uuid) == nil, self.attempted.insert(uuid).inserted else { continue }
-                let found = try? await mojang.name(for: uuid)
+                let answer: Result<String?, any Error>
+                do { answer = .success(try await mojang.name(for: uuid)) } catch { answer = .failure(error) }
                 guard self.onlineGeneration == generation else { return }
                 guard !Task.isCancelled, self.looksUpOnline else {
                     self.attempted.remove(uuid)
                     return
                 }
-                if let found {
+                switch answer {
+                case .success(let found):
+                    self.unanswered.remove(uuid)
+                    guard let found else { continue }
                     self.online[uuid] = found
                     self.defaults.set(Dictionary(uniqueKeysWithValues: self.online.map { ($0.key.uuidString, $0.value) }),
                                       forKey: Keys.online)
+                case .failure(let error):
+                    self.attempted.remove(uuid)
+                    guard MojangProfiles.affectsEveryPlayer(error) else {
+                        self.unanswered.insert(uuid)
+                        continue
+                    }
+                    self.unanswered.formUnion(uuids[index...])
+                    self.retryUnanswered()
+                    return
                 }
             }
+            self?.retryUnanswered()
         }) else { return }
         // Another document may already have skipped this UUID as attempted. Its name must still
         // arrive if this caller closes; permission/source changes cancel through the owner.
         await task.value
     }
 
+    /// One shared pause at a time, however many documents asked. The pauses lengthen and then stop,
+    /// so an offline Mac isn't asked for ever.
+    private func retryUnanswered() {
+        guard !unanswered.isEmpty, !isRetryScheduled, retries < Self.retryDelays.count else { return }
+        let delay = Self.retryDelays[retries], generation = onlineGeneration, wait = waitBeforeRetry
+        retries += 1
+        isRetryScheduled = true
+        onlineWork.start(priority: nil) { [weak self] in
+            try? await wait(delay)
+            guard !Task.isCancelled, let self, self.onlineGeneration == generation else { return }
+            self.isRetryScheduled = false
+            let players = self.unanswered.sorted { $0.uuidString < $1.uuidString }
+            self.unanswered = []
+            await self.ask(about: players)
+        }
+    }
+
     private func cancelOnline() {
         onlineGeneration = UUID()
         onlineWork.cancel()
         attempted = []
+        unanswered = []
+        retries = 0
+        isRetryScheduled = false
     }
 
     func clearOnlineNames() {

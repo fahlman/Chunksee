@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ChunkseeKit
 import ChunkseeKitTestSupport
+import Observation
 import SwiftUI
 import Testing
 @testable import ChunkseeTestHost
@@ -168,6 +169,81 @@ import Testing
         let relaunched = PlayerNames(defaults: defaults, mojang: FakeMojang().profiles)
         #expect(relaunched.name(for: friend) == "Friend")
         #expect(relaunched.looksUpOnline)
+    }
+
+    /// Waits for the retry's own work, which no caller holds.
+    func waitForOnlineNames(_ count: Int, in names: PlayerNames) async {
+        while names.online.count < count {
+            let (changes, changed) = AsyncStream.makeStream(of: Void.self)
+            _ = withObservationTracking { names.online } onChange: { changed.yield(()) }
+            for await _ in changes { break }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRateLimitStopsTheBatchAndEveryPlayerIsAskedAboutAgain() async {
+        let fake = FakeMojang(), pauses = AsyncReadGate<Void>()
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 429)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: fake.profiles)
+        names.waitBeforeRetry = { await pauses.read("\($0)") }
+        names.looksUpOnline = true
+        await names.lookUp([friend, you])
+        #expect(fake.requests == [friend].map(MojangProfiles.profileURL))  // `you` isn't asked into the limit
+        #expect(names.online.isEmpty)
+
+        let pause = "\(PlayerNames.retryDelays[0])"
+        await pauses.waitForRequest(pause)
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
+        await pauses.finish(pause, with: ())
+        await waitForOnlineNames(2, in: names)
+        #expect(names.name(for: friend) == "Friend" && names.name(for: you) == "You")
+        #expect(fake.requests.count == 3)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aServerErrorForOnePlayerIsRetriedWithoutHoldingUpTheOthers() async {
+        let fake = FakeMojang(), pauses = AsyncReadGate<Void>()
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 500)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: fake.profiles)
+        names.waitBeforeRetry = { await pauses.read("\($0)") }
+        names.looksUpOnline = true
+        await names.lookUp([friend, you])
+        #expect(names.online == [you: "You"])
+        // Each later pause is longer, and only the unanswered player is asked about again.
+        for delay in PlayerNames.retryDelays.dropLast() {
+            await pauses.waitForRequest("\(delay)")
+            await pauses.finish("\(delay)", with: ())
+        }
+        let last = "\(PlayerNames.retryDelays.last!)"
+        await pauses.waitForRequest(last)
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
+        await pauses.finish(last, with: ())
+        await waitForOnlineNames(2, in: names)
+        #expect(names.name(for: friend) == "Friend")
+        #expect(fake.requests == [friend, you, friend, friend, friend].map(MojangProfiles.profileURL))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLaterRequestAsksAgainWithoutWaitingAndTurningLookupOffEndsRetries() async {
+        let fake = FakeMojang(), pauses = AsyncReadGate<Void>()
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 503)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: fake.profiles)
+        names.waitBeforeRetry = { await pauses.read("\($0)") }
+        names.looksUpOnline = true
+        await names.lookUp([friend])
+        let pause = "\(PlayerNames.retryDelays[0])"
+        await pauses.waitForRequest(pause)
+        await names.lookUp([friend])  // another world with the same player opens
+        #expect(fake.requests.count == 2)
+        #expect(await pauses.requested == [pause])  // both requests share the pause already running
+
+        names.looksUpOnline = false
+        await pauses.waitForCancellation(pause)
+        await pauses.finish(pause, with: ())
+        names.looksUpOnline = true
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
+        await names.lookUp([friend])
+        #expect(names.name(for: friend) == "Friend")
+        #expect(fake.requests.count == 3)
     }
 
     @Test func localCachesWinAndAreReadFromTheChosenFolder() async throws {
