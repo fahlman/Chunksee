@@ -17,6 +17,11 @@ nonisolated struct StoredItem: Identifiable, Equatable, Sendable {
     var name: String
     var count: Int
     var containers: Int
+
+    /// The chosen item while the search still names it.
+    static func selection(_ id: ID?, in items: [Self], searchingFor text: String) -> ID? {
+        items.contains { $0.id == id && $0.name == text } ? id : nil
+    }
 }
 
 /// The inspector's storage summary for the selected dimension. Choosing an item searches for it,
@@ -55,6 +60,11 @@ struct StorageView: View {
         .onChange(of: selection) {
             guard let id = selection, let item = items.first(where: { $0.id == id }) else { return }
             session.search.text = item.name
+        }
+        // A choice lasts as long as its search. Otherwise the row stays selected after the search is
+        // cleared, and choosing the same item again changes nothing.
+        .onChange(of: session.search.text) { _, text in
+            selection = StoredItem.selection(selection, in: items, searchingFor: text)
         }
     }
 }
