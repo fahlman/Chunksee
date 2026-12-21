@@ -201,8 +201,8 @@ import Testing
         let region = RegionPosition(x: 0, z: 0), cache = ScanCache(directory: url.appendingPathComponent("test-cache"))
         let reader = RegionReader(world: .init(try World(contentsOf: url)), dimension: dimension, cache: cache)
         let initial = await DimensionContent.read(reader, previous: nil, change: .all)
-        let heat = await HeatMap.images(reader, previous: [:])
-        #expect(initial.containers.count == 1 && heat.count == 1)
+        let heat = await HeatMap.images(reader, previous: .init())
+        #expect(initial.containers.count == 1 && heat.images.count == 1)
         let file = dimension.regionURL(at: region)
         try Data([0, 1]).write(to: file)
         for change in [RegionChange.all, .regions([region])] {
@@ -232,8 +232,8 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let reader = RegionReader(world: .init(try World(contentsOf: url)), dimension: dimension, cache: .off)
         let initial = await DimensionContent.read(reader, previous: nil, change: .all)
-        let heat = await HeatMap.images(reader, previous: [:])
-        #expect(initial.containers.count == 1 && heat.count == 1)
+        let heat = await HeatMap.images(reader, previous: .init())
+        #expect(initial.containers.count == 1 && heat.images.count == 1)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: directory.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
         for change in [RegionChange.all, .regions([.init(x: 0, z: 0)])] {

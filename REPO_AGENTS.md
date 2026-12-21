@@ -2012,7 +2012,9 @@ tab exercises tab chrome without changing the saved Show Tab Bar preference. For
 keyboard and VoiceOver checks remain native review tasks.
 
 Time Spent uses `RegionFacts.inhabitedTimes`, including legacy `Level` chunks whose terrain
-cannot be rendered. Region-file URLs use `Dimension.regionURL` for terrain, entities and POI;
+cannot be rendered. Its images keep the file stamp they were read from, so a refresh reads only regions
+whose terrain file changed; a region that could not be read is tried again on the next refresh.
+Region-file URLs use `Dimension.regionURL` for terrain, entities and POI;
 spawn navigation uses the library's paired saved position and dimension.
 
 The Slime Chunks toggle is initially off and remembered per dimension. It is available only for

@@ -422,16 +422,21 @@ import Testing
         await map.waitUntilIdle()
         session.visibility.showsTimeSpent = true
         await session.heatMap.waitForReads()
-        let region = RegionPosition(x: 0, z: 0)
+        let region = RegionPosition(x: 0, z: 0), unsaved = RegionPosition(x: 1, z: 0)
         let tile = try #require(map.tiles[region]), heat = try #require(session.heatMap.visibleImages?[region])
+        let unsavedHeat = try #require(session.heatMap.visibleImages?[unsaved])
         let event = directory == "world" ? url : directory == "dimension" ? dimension.url : dimension.url.appendingPathComponent(directory)
         await reads.reset()
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)],
+                                              ofItemAtPath: dimension.regionURL(at: region).path)
         await changed([event], in: resources)
         await map.waitUntilIdle()
         await session.heatMap.waitForReads()
         #expect(Set(await reads.requested) == ["\(overworld)@0,0", "\(overworld)@1,0"])
         #expect(map.tiles[region] !== tile)
+        // Time Spent compares the files, so the event rereads only the region saved again.
         #expect(session.heatMap.visibleImages?[region] !== heat)
+        #expect(session.heatMap.visibleImages?[unsaved] === unsavedHeat)
         resources.close()
         await resources.waitUntilClosed()
     }

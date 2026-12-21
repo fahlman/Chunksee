@@ -592,12 +592,18 @@ enum StructureTestWorld {
         let dimension = try #require(try World(contentsOf: world).dimensions().first)
         let gate = AsyncReadGate<RegionFacts>()
         let reader = RegionReader(world: .init(try World(contentsOf: world)), dimension: dimension, cache: .off) { _, _, _ in await gate.read("region") }
+        let file = dimension.regionURL(at: .init(x: 0, z: 0)).path
         let visibility = Visibility()
         let layer = HeatMapLayer(reader: { reader }, isShown: { visibility.isShown }, work: BackgroundWork())
+        /// Another save of the region, then the refresh it causes.
+        func save(_ seconds: Double) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file)
+            layer.load(reread: true)
+        }
         visibility.isShown = true
         await gate.waitForRequest("region")
-        layer.load(reread: true)
-        layer.load(reread: true)
+        try save(1)
+        try save(2)
         let waiting = Task { await layer.waitForReads() }
         let inhabited = try TestWorld.facts(inhabitedTime: HeatMap.maximumTicks)
         await gate.finish("region", with: inhabited)
@@ -609,13 +615,17 @@ enum StructureTestWorld {
         #expect(await gate.requested == ["region", "region"])
 
         visibility.isShown = false
-        layer.load(reread: true)
+        try save(3)
         #expect(await gate.requested.count == 2)
         visibility.isShown = true
         await gate.waitForRequest("region", count: 3)
         await gate.finish("region", with: inhabited)
         await layer.waitForReads()
         #expect(layer.visibleImages?.count == 1)
+        // Nothing was saved, so there is nothing to read.
+        layer.load(reread: true)
+        await layer.waitForReads()
+        #expect(await gate.requested.count == 3 && layer.visibleImages?.count == 1)
         layer.cancel()
         await reader.close()
     }
