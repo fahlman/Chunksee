@@ -1856,8 +1856,8 @@ xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=m
 xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release test ENABLE_TESTABILITY=YES
 ```
 
-The tools these commands and the hands-off runs need, where they are and how to recover them are
-in [Tools and where they live](#tools-and-where-they-live).
+The tools these commands and the hands-off runs' shared helpers need, where they are and how to
+recover them are in [Tools and where they live](#tools-and-where-they-live).
 
 Ryan requires Release for builds and launches unless he specifically requests Debug. The Codex
 Run action uses `script/build_and_run.sh`, which defaults to Release and quits through AppKit
@@ -2030,9 +2030,10 @@ This setup does not change the project's Swift language mode or minimum macOS.
 ### Tools and where they live
 
 This is the one list for the commands in this file, `script/build_and_run.sh`, RELEASING.md and the
-hands-off runs. If a tool goes missing, recover it as shown. Ryan does any step that needs his
-password, a license prompt, his Apple ID, a GitHub sign-in or a signing key; agents never do those
-for him.
+shared helpers for hands-off runs (the desktop check and the shared-Mac list). One run's own script
+may use other macOS commands. If a tool goes missing, recover it as shown. Ryan does any step that
+needs his password, a license prompt, his Apple ID, a GitHub sign-in or a signing key; agents never
+do those for him.
 
 - **Xcode 27.3** at `/Applications/Xcode.app`; `xcode-select -p` prints the selected copy. It
   provides `xcodebuild`, `xcrun`, `swift`, `swiftc`, `git`, `lldb` and `python3` through commands
@@ -2044,7 +2045,7 @@ for him.
 - **macOS:**
   - `/bin`: `bash`, `zsh`, `cp` and `mkdir`.
   - `/usr/bin`: `cmp`, `codesign`, `curl`, `dirname`, `ditto`, `env`, `jq`, `log`, `mktemp`, `open`,
-    `plutil`, `security`, `shasum`, `sw_vers`, `tee` and `xcode-select`.
+    `plutil`, `security`, `shasum`, `sudo`, `sw_vers`, `tee` and `xcode-select`.
   - `/usr/sbin`: `spctl`.
   - `/System/Library/CoreServices/Finder.app`, which `open -a Finder` brings forward.
 
@@ -2072,19 +2073,25 @@ for him.
   `Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The project's
   version range also allows later 0.94 releases, so only that committed file holds the exact pin.
   To recover a missing or broken download:
-  1. Run `git status --short` on that file; it must print nothing. If the file is missing,
-     restore it with `git restore --source=HEAD --staged --worktree` and its path. If it's
-     changed, stop and find out why.
+  1. Check that the file is there and that the commit, the index and the working copy all hold the
+     same version. Both commands must succeed and print one identical hash, three times in all:
+
+     ```sh
+     lockfile=Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+     git rev-parse "HEAD:$lockfile" ":$lockfile" && git hash-object "$lockfile"
+     ```
+
   2. Run `xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -derivedDataPath <folder> -onlyUsePackageVersionsFromResolvedFile -resolvePackageDependencies`.
      Never leave out `-onlyUsePackageVersionsFromResolvedFile`: without it, Xcode may pick a later
      release.
-  3. Check that `git status --short` still prints nothing for the file, and that
+  3. Repeat step 1; the hash must be the one it printed before. Then check that
      `git -C <folder>/SourcePackages/checkouts/ChunkseeKit rev-parse HEAD` prints the file's
      `revision`.
 
-  If a step fails, the file changed or the commits differ, stop: don't build from that download or
-  commit the file. Never change the pin, delete the file or use a local copy to get around a failed
-  download.
+  If the file is missing or changed, or any step fails, stop and don't build from that download.
+  These steps recover only the download: never restore, edit, stage or delete the file as part of
+  them, because that could erase someone's work. Whoever owns the working copy decides what to do
+  with it. Never change the pin or use a local copy to get around a failed download.
 - **Development signing:** automatic, for team `PUT2KYMV2W`, with the certificate in Ryan's login
   keychain. Recover: Ryan signs in to his Apple ID in Xcode's Accounts settings.
 - **Release signing:** the Developer ID Application certificate for the same team and the
