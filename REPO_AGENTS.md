@@ -1918,6 +1918,14 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   from tests, the ordinary app target in Release, and the published Kit pin. The Developer ID
   export must retain the existing entitlements, pass notarization and all recorded signature,
   Gatekeeper and stapled-ticket checks before its zip is attached to a GitHub release.
+- **Release paths:** one path can publish Chunksee: a person or agent following RELEASING.md pushes
+  the tag and publishes the draft GitHub release. Someone with write access can also do both by hand
+  on GitHub. Nothing publishes automatically: on 2026-12-21 the repository had no workflow,
+  environment, tag or release, and this Mac had no launchd job, Claude scheduled task or Codex
+  automation for it. Other Macs and accounts weren't checked. So there is no switch to set, and a
+  written hold on #26 or by Ryan is what stops a release: check for one before the tag and again
+  before publishing. Whoever adds an automatic path adds its switch in the same change, as Ryan's
+  task, and records both here.
 - **Ryan's worlds:** Ryan's real worlds are in
   `~/Library/Application Support/minecraft/vanilla/release/saves/`. Agents may read them, but never
   edit one without Ryan's permission. Use a copy for anything that could write to a world or open
@@ -1955,6 +1963,36 @@ tests. Both actual checks must pass with the selected toolchain and pinned depen
 preserve and diagnose any failure. Setup status is an environment diagnostic, not evidence
 that the app builds or its tests pass.
 This setup does not change the project's Swift language mode or minimum macOS.
+
+### Tools and where they live
+
+The commands in this file and in RELEASING.md need these tools. If one goes missing, recover it as
+shown. Ryan does any step that needs his password, a license prompt, his Apple ID, a GitHub sign-in
+or a signing key; agents never do those for him.
+
+- **Xcode 27.3** at `/Applications/Xcode.app`, selected by `xcode-select -p`. It provides
+  `xcodebuild`, `xcrun`, `swift`, `git`, `notarytool` and `stapler`, some through the `/usr/bin`
+  commands that pass to the selected Xcode. Recover: reinstall it from the Mac App Store, open it
+  once, then `sudo xcode-select -s /Applications/Xcode.app` (all Ryan's).
+- **Metal Toolchain:** the Xcode component described above. `xcrun --find metal` prints where it is
+  now; that path is a temporary mount, so don't record it. Recover it with the command above.
+- **macOS:** `codesign`, `security`, `ditto`, `plutil`, `shasum`, `curl` and `open` in `/usr/bin`,
+  `spctl` in `/usr/sbin`, and `bash` and `zsh` in `/bin`. If one can't be found, check `PATH` first.
+  If the file itself is gone, stop and tell Ryan: repairing macOS is his.
+- **GitHub CLI:** `/opt/local/bin/gh`, from MacPorts, signed in through `~/.config/gh/hosts.yml`.
+  Recover: `sudo port install gh`, then `gh auth login` (both Ryan's).
+- **ChunkseeKit:** Xcode downloads it at the commit in `Package.resolved`. Recover with
+  `xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -resolvePackageDependencies`. Never
+  change the pin or use a local copy to get around a failed download.
+- **Development signing:** automatic, for team `PUT2KYMV2W`, with the certificate in Ryan's login
+  keychain. Recover: Ryan signs in to his Apple ID in Xcode's Accounts settings.
+- **Release signing:** the Developer ID Application certificate for the same team and the
+  `chunksee-notary` notarization profile, both in Ryan's login keychain. RELEASING.md says how each
+  is checked. Only Ryan restores them. On 2026-12-09 the certificate was there and the profile
+  hadn't been saved yet (#26).
+- **Push check:** `.git/hooks/pre-push` in Ryan's clone, which its worktrees share. It isn't tracked,
+  and it stops a push that would publish a protected player name. It runs no builds. If it's
+  missing, don't push: tell Ryan.
 
 The sidebar's width modifiers belong to the `NavigationSplitView` column root (the
 `ScrollViewReader`), not its nested `List`. The column opens at 220 points and its SwiftUI
