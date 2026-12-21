@@ -2463,7 +2463,9 @@ actual Y coordinates, water floor and hover facts. Biome tint is resolved separa
 height. Normal map pixels blend each layer over the base by coverage; close-up pictures composite
 the actual textures bottom to top over the retained base. Relief uses the ground/water height;
 hover keeps the highest visible layer. Partial blocks over water retain the existing water look in
-their gaps. Filtering removes hidden layers before traversal. Sidecars retain these layers under
+their gaps. A waterlogged block whose model fills the column below an open upper face, such as a
+bottom slab, adds one block of water depth and is itself the water floor; a solid upper face stays
+dry. Filtering removes hidden layers before traversal. Sidecars retain these layers under
 the existing chunk, region and encoded budgets. Each region/readout obtains an immutable coverage
 reader from its selected library. Its existing off-main chunk walk resolves only reached palette
 entries, avoiding model reads for buried blocks. A bounded Mutex-protected value cache shares each

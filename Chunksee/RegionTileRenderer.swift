@@ -829,7 +829,8 @@ nonisolated struct RegionTileRenderer: Sendable {
         /// copying a block ID for every column the map draws.
         var section = 0
         var palette = 0
-        /// The first visible block directly below contiguous water; absent across gaps or at the depth cap.
+        /// The first visible block directly below contiguous water, or the waterlogged block whose own
+        /// surface ends it; absent across gaps or at the depth cap.
         var waterFloorColor: MapColor?
         var waterFloor: PaletteEntry?
         var colorShade = 1.0
@@ -879,6 +880,9 @@ nonisolated struct RegionTileRenderer: Sendable {
             case solid(Paint)
             case water(Paint)
             case partial(Paint, opacity: Double, water: Bool)
+            /// Water over a surface that fills the column, such as a waterlogged bottom slab: one
+            /// block of water depth whose floor is the block itself.
+            case submerged(Paint)
         }
 
         private let chunk: Chunk
@@ -934,7 +938,7 @@ nonisolated struct RegionTileRenderer: Sendable {
                     let paint = Paint(color: BlockColors.color(for: id, usesGameCoverage: true)!, emphasis: filter.emphasis(for: id))
                     switch shape {
                     case .partial(let opacity): entries[s][p] = .partial(paint, opacity: opacity, water: isWater)
-                    case .covers: entries[s][p] = .solid(paint)
+                    case .covers: entries[s][p] = isWater ? .submerged(paint) : .solid(paint)
                     case .none, .unavailable:
                         if isWater, state.hasBlockEntityRenderer != true {
                             entries[s][p] = .water(Paint(color: BlockColors.color(for: "minecraft:water")!, emphasis: paint.emphasis))
@@ -995,7 +999,7 @@ nonisolated struct RegionTileRenderer: Sendable {
                         case .clear:
                             states[i].phase = .searching
                             states[i].column = nil
-                        case .solid(let paint), .water(let paint), .partial(let paint, _, _):
+                        case .solid(let paint), .water(let paint), .partial(let paint, _, _), .submerged(let paint):
                             // Preserve the dark fallback below the five-block roof band when a
                             // column never reaches open space. A span may cross that band's edge.
                             if states[i].column == nil, let ceiling = states[i].ceilingStart {
@@ -1044,6 +1048,13 @@ nonisolated struct RegionTileRenderer: Sendable {
                                                       section: run.sectionIndex, palette: palette)
                             states[i].phase = .done
                             return false
+                        case .submerged(let paint):
+                            let entry = PaletteEntry(section: run.sectionIndex, palette: palette)
+                            states[i].column = Column(y: run.y.upperBound, color: BlockColors.color(for: "minecraft:water")!, waterDepth: 1,
+                                                      emphasis: paint.emphasis, section: entry.section, palette: entry.palette,
+                                                      waterFloorColor: paint.color, waterFloor: entry)
+                            states[i].phase = .done
+                            return false
                         case .water(let paint):
                             let depth = min(run.y.count, RegionTileRenderer.maximumWaterDepth)
                             states[i].column = Column(y: run.y.upperBound, color: paint.color, waterDepth: depth, emphasis: paint.emphasis,
@@ -1062,7 +1073,9 @@ nonisolated struct RegionTileRenderer: Sendable {
                         }
                         guard continuesWater, let depth = states[i].column?.waterDepth else {
                             switch entry {
-                            case .solid(let paint), .partial(let paint, _, false):
+                            case .solid(let paint), .submerged(let paint), .partial(let paint, _, false):
+                                // This phase is always short of the depth cap.
+                                if case .submerged = entry { states[i].column?.waterDepth += 1 }
                                 states[i].column?.waterFloorColor = paint.color
                                 states[i].column?.waterFloor = PaletteEntry(section: run.sectionIndex, palette: palette)
                             default: break

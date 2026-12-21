@@ -40,7 +40,8 @@ nonisolated struct TileCache: Sendable {
     /// 36: confirmed missing artwork shares the game pattern across map and item pictures.
     /// 37: model coverage, underlying terrain and compact partial-block detail layers.
     /// 38: packed retained layers preserve close-up detail within the existing memory budget.
-    static let rendererVersion = 38
+    /// 39: water over a waterlogged block that fills the column, such as a bottom slab, counts as depth.
+    static let rendererVersion = 39
 
     enum Kind: String, Codable { case tile, detail }
     struct Payload: Codable {
