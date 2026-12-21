@@ -1,15 +1,104 @@
 import AppKit
 import ApplicationServices
 import ChunkseeKit
+import ChunkseeKitTestSupport
 import SwiftUI
 import Testing
 @testable import ChunkseeTestHost
 
 // Share the serialized native-window suite so its zoom/inspector cases cannot cover this window.
 extension DocumentWindowTests {
+    private struct SpawnerSidebar {
+        let session: WorldSession
+        let markers: [PlaceMarker]
+        let controller: NSViewController
+        let window: NSWindow
+        let outline: NSOutlineView
+        let group: (row: Int, cell: NSButtonCell, view: NSView)
+        let collapsedRows: Int
+
+        var isGroupOpen: Bool { outline.item(atRow: group.row).map { outline.isItemExpanded($0) } == true }
+    }
+
     @Test func elevenThousandSpawnersExpandAndSelectWithoutFreezing() async throws {
-        let count = 11_000
         // Match the native probe: 42 full chunks and 248 entries in the last.
+        let count = 11_000
+        try await withSpawnerSidebar(count: count) { sidebar in
+            let (session, window, outline, group) = (sidebar.session, sidebar.window, sidebar.outline, sidebar.group)
+            let nearest = try #require(sidebar.markers.first {
+                $0.blockPosition == BlockPosition(blockX: 0, blockY: 12, blockZ: 0)
+            })
+            try await layoutStep("expand 11,000 spawners", window: window, action: {
+                group.cell.performClick(group.view)
+            }, ready: {
+                sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count
+                    && outline.rowView(atRow: group.row + 1, makeIfNecessary: false) != nil
+            })
+            try requireVisibleWindow(window)
+            let parentLevel = outline.level(forRow: group.row)
+            for row in (group.row + 1)...(group.row + count) {
+                try #require(outline.level(forRow: row) == parentLevel + 1)
+            }
+            if group.row + count + 1 < outline.numberOfRows {
+                try #require(outline.level(forRow: group.row + count + 1) <= parentLevel)
+            }
+
+            let firstRow = group.row + 1
+            try await layoutStep("select a spawner in the large group", window: window, action: {
+                outline.selectRowIndexes(IndexSet(integer: firstRow), byExtendingSelection: false)
+            }, ready: {
+                outline.selectedRow == firstRow && session.selection.sidebarSelection == .place(nearest.id)
+                    && session.selection.isInspectorShown && session.visibility.places.contains(.spawner)
+                    && sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count
+                    && nativeViews(of: NSSplitView.self, in: sidebar.controller.view)
+                        .flatMap { ($0.delegate as? NSSplitViewController)?.splitViewItems ?? [] }
+                        .contains { $0.behavior == .inspector && !$0.isCollapsed
+                            && !$0.viewController.view.isHiddenOrHasHiddenAncestor }
+            })
+            try requireVisibleWindow(window)
+            #expect(outline.visibleRect.intersects(outline.rect(ofRow: firstRow)))
+        }
+    }
+
+    /// A closed group prepares its rows only after it opens, so scrolling to one has to wait for it.
+    @Test func revealingARowOpensItsGroupAndASaveKeepsTheRowsListed() async throws {
+        let count = 2_000
+        try await withSpawnerSidebar(count: count) { sidebar in
+            let (session, window, outline, group) = (sidebar.session, sidebar.window, sidebar.outline, sidebar.group)
+            let farthest = try #require(sidebar.markers.max {
+                hypot($0.position.x, $0.position.y) < hypot($1.position.x, $1.position.y)
+            })
+            try await layoutStep("reveal the last spawner of a closed group", window: window, action: {
+                session.selection.choose(.place(farthest.id))
+                session.selection.isInspectorShown = true
+            }, ready: {
+                let last = group.row + count
+                return sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count
+                    && outline.selectedRow == last && outline.visibleRect.intersects(outline.rect(ofRow: last))
+            })
+            try requireVisibleWindow(window)
+
+            // One more spawner, nearer than the selected one, as if the game saved while the group is open.
+            let dimension = try #require(session.presentation.selectedDimension)
+            let file = dimension.regionURL(at: .init(x: 0, z: 0))
+            let saved = try TestWorld.regionFile(TestWorld.spawnerChunks(count: count + 1))
+            let rows = SidebarRowCount(outline.numberOfRows)
+            try await layoutStep("save while the group is open", window: window, action: {
+                try Fixtures.write(saved, to: file)
+                session.resources.worldChanged([file])
+            }, ready: {
+                rows.fewest = min(rows.fewest, outline.numberOfRows)
+                return outline.numberOfRows == sidebar.collapsedRows + count + 1
+                    && outline.selectedRow == group.row + count + 1
+            })
+            // The group never emptied while its new rows were prepared.
+            #expect(rows.fewest == sidebar.collapsedRows + count)
+            #expect(session.selection.sidebarSelection == .place(farthest.id))
+        }
+    }
+
+    /// Opens a world of spawners in a real window, with the spawner group closed.
+    private func withSpawnerSidebar(count: Int, _ body: (SpawnerSidebar) async throws -> Void) async throws {
         let root = try TestWorld.make(chunks: TestWorld.spawnerChunks(count: count))
         defer { try? FileManager.default.removeItem(at: root) }
         let defaults = TestDefaults.make()
@@ -22,9 +111,6 @@ extension DocumentWindowTests {
             let markers = session.presentation.selectedIndex.places.filter { $0.group == .spawner }
             try #require(markers.count == count && Set(markers.map(\.id)).count == count)
             try #require(session.presentation.spawnPoint == .zero)
-            let nearest = try #require(markers.first {
-                $0.blockPosition == BlockPosition(blockX: 0, blockY: 12, blockZ: 0)
-            })
             session.visibility.places.remove(.spawner)
             session.map?.setLightingMode(.daylight)
             session.map?.setCastsShadows(false)
@@ -77,37 +163,8 @@ extension DocumentWindowTests {
             try #require(!outline.isItemExpanded(item))
             try requireVisibleWindow(window)
 
-            try await layoutStep("expand 11,000 spawners", window: window, action: {
-                group.cell.performClick(group.view)
-            }, ready: {
-                outline.item(atRow: group.row).map { outline.isItemExpanded($0) } == true
-                    && outline.numberOfRows == collapsedRows + count
-                    && outline.rowView(atRow: group.row + 1, makeIfNecessary: false) != nil
-            })
-            try requireVisibleWindow(window)
-            let parentLevel = outline.level(forRow: group.row)
-            for row in (group.row + 1)...(group.row + count) {
-                try #require(outline.level(forRow: row) == parentLevel + 1)
-            }
-            if group.row + count + 1 < outline.numberOfRows {
-                try #require(outline.level(forRow: group.row + count + 1) <= parentLevel)
-            }
-
-            let firstRow = group.row + 1
-            try await layoutStep("select a spawner in the large group", window: window, action: {
-                outline.selectRowIndexes(IndexSet(integer: firstRow), byExtendingSelection: false)
-            }, ready: {
-                outline.selectedRow == firstRow && session.selection.sidebarSelection == .place(nearest.id)
-                    && session.selection.isInspectorShown && session.visibility.places.contains(.spawner)
-                    && outline.item(atRow: group.row).map { outline.isItemExpanded($0) } == true
-                    && outline.numberOfRows == collapsedRows + count
-                    && nativeViews(of: NSSplitView.self, in: controller.view)
-                        .flatMap { ($0.delegate as? NSSplitViewController)?.splitViewItems ?? [] }
-                        .contains { $0.behavior == .inspector && !$0.isCollapsed
-                            && !$0.viewController.view.isHiddenOrHasHiddenAncestor }
-            })
-            try requireVisibleWindow(window)
-            #expect(outline.visibleRect.intersects(outline.rect(ofRow: firstRow)))
+            try await body(SpawnerSidebar(session: session, markers: markers, controller: controller, window: window,
+                                          outline: outline, group: group, collapsedRows: collapsedRows))
         } catch {
             session.close()
             await session.waitUntilClosed()
@@ -179,4 +236,10 @@ extension DocumentWindowTests {
 /// The last unmet window-setup condition, kept so a setup timeout says which one it was.
 @MainActor private final class SidebarWindowCondition {
     var problem: String? = "not yet checked"
+}
+
+/// The fewest rows the sidebar listed while a step waited.
+@MainActor private final class SidebarRowCount {
+    var fewest: Int
+    init(_ rows: Int) { fewest = rows }
 }

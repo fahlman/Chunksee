@@ -9,19 +9,19 @@ nonisolated struct DimensionContent: Sendable {
     /// Totals of the items in `containers`, most first.
     var storage: [StoredItemTotal] = []
     var signs: [Sign] = []
-    var structures: [StructureMarker] = []
-    var placePoints = PointMarkers<PlaceMarker>()
+    var structuresByGroup = GroupedLocations<StructureGroup, StructureMarker>()
+    var structures: [StructureMarker] { structuresByGroup.markers }
+    var placeCatalog = PlaceCatalog()
+    var placePoints: PointMarkers<PlaceMarker> { placeCatalog.points }
+    var places: [PlaceMarker] { placePoints.all }
     private(set) var mobTypes = MobTypes()
     var creaturePoints: PointMarkers<CreatureMarker> { mobTypes.points }
-    var places: [PlaceMarker] {
-        get { placePoints.all }
-        set { placePoints = PointMarkers(newValue) }
-    }
     var creatures: [CreatureMarker] {
         get { creaturePoints.all }
         set { mobTypes = MobTypes(newValue) }
     }
-    var biomeAreas: [BiomeArea] = []
+    var areasByBiome = GroupedLocations<BiomeGroup, BiomeArea>()
+    var biomeAreas: [BiomeArea] { areasByBiome.markers }
     /// Each chunk's surface biome and any cave biomes under it, for the hover readout.
     var biomes: [ChunkPosition: String] = [:]
     var caveBiomes: [ChunkPosition: [String]] = [:]
@@ -65,10 +65,10 @@ nonisolated struct DimensionContent: Sendable {
         for coordinate in shared.regions.keys {
             part.regions[coordinate] = replacements[coordinate] ?? previous?.regions[coordinate]
         }
-        var creatures: [CreatureMarker] = []
+        var structures: [StructureMarker] = [], creatures: [CreatureMarker] = []
         for coordinate in part.regions.keys.sorted(by: { ($0.x, $0.z) < ($1.x, $1.z) }) {
             let region = part.regions[coordinate]!
-            part.structures += region.structures
+            structures += region.structures
             creatures += region.creatures
         }
         part.containers = shared.containers
@@ -77,11 +77,11 @@ nonisolated struct DimensionContent: Sendable {
         part.biomes = shared.biomes
         part.caveBiomes = shared.caveBiomes
         part.formats = shared.formats
-        part.structures.sort { $0.id < $1.id }
-        part.creatures = creatures.sorted { $0.id < $1.id }
-        part.places = PlacePresentation.markers(from: shared.pointsOfInterest, portals: shared.portals)
-            + shared.spawners.map(PlaceMarker.init) + shared.containers.compactMap { PlaceMarker(unopened: $0) }
-        part.biomeAreas = BiomePresentation.areas(from: shared.biomeAreas)
+        part.structuresByGroup = GroupedLocations(structures.sorted { $0.id < $1.id })
+        part.creatures = creatures
+        part.placeCatalog = PlaceCatalog(PlacePresentation.markers(from: shared.pointsOfInterest, portals: shared.portals)
+            + shared.spawners.map(PlaceMarker.init) + shared.containers.compactMap { PlaceMarker(unopened: $0) })
+        part.areasByBiome = GroupedLocations(BiomePresentation.areas(from: shared.biomeAreas))
         return part
     }
 }

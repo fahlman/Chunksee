@@ -135,6 +135,18 @@ nonisolated enum PlacePresentation {
     }
 }
 
+/// One dimension's places, as the map and the sidebar need them. Both come from one list, so they
+/// can't show different saves.
+nonisolated struct PlaceCatalog: Sendable {
+    let points: PointMarkers<PlaceMarker>
+    let byGroup: GroupedLocations<PlaceGroup, PlaceMarker>
+
+    init(_ markers: [PlaceMarker] = []) {
+        points = PointMarkers(markers)
+        byGroup = GroupedLocations(markers)
+    }
+}
+
 /// Where a portal leads, as the app shows it.
 nonisolated enum PortalLinkStatus: Equatable, Sendable {
     /// Leads to a portal that leads back here.

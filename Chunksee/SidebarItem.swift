@@ -28,6 +28,14 @@ nonisolated enum SidebarItem: Hashable, Sendable {
     case player(UUID)
     /// A search result, under the query that found it: the search bar's or a saved search's.
     case hit(query: String, id: String)
+
+    /// Whether the row belongs to a location group, which prepares its rows after it opens.
+    var isInLocationGroup: Bool {
+        switch self {
+        case .structure, .place, .creature, .mobCreature, .biome: true
+        case .worldInfo, .storage, .savedPlace, .mobType, .inGameMap, .player, .hit: false
+        }
+    }
 }
 
 /// A drawn location identifies its sidebar row, or a search hit whose query the session resolves.

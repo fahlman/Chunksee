@@ -46,7 +46,7 @@ extension SearchIndex {
             let additions = located[dimension] ?? []
             guard retained.count != part.creatures.count || !additions.isEmpty else { continue }
             // Reuse the existing point collection, so map, sidebar, search and links agree.
-            result.dimensions[dimension]?.creatures = (retained + additions).sorted { $0.id < $1.id }
+            result.dimensions[dimension]?.creatures = retained + additions
         }
         return result
     }

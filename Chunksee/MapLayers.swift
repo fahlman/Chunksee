@@ -3,7 +3,7 @@ import ChunkseeKit
 import SwiftUI
 
 /// A kind of map marker that the sidebar lists, and can show or hide.
-nonisolated protocol MapLayerGroup: Hashable {
+nonisolated protocol MapLayerGroup: Hashable, Sendable {
     var id: String { get }
     func name(in gameNames: GameNames) -> String
     var symbol: String { get }
@@ -56,77 +56,6 @@ extension CreatureMarker: MapLayerMarker {
     var yCoordinate: Double? { creature.y }
     nonisolated func name(in gameNames: GameNames) -> String { gameNames.creature(creature) }
     nonisolated func searchText(in gameNames: GameNames) -> String { gameNames.creatureSearchText(self) }
-}
-
-/// Sidebar groups for one layer (structures, places, creatures or biomes). Groups are listed
-/// by name; each expands into a list, nearest to `origin` first, whose rows are tagged with `item`
-/// for the sidebar's selection. With `shown`, each group can be shown or hidden on the map.
-/// `allGroups` are listed even when they have no markers, with a count of 0.
-struct LayerGroups<Marker: MapLayerMarker>: View {
-    let session: WorldSession
-    let markers: [Marker]
-    let origin: CGPoint
-    var shown: Binding<Set<Marker.Group>>?
-    var allGroups: [Marker.Group] = []
-    let item: (Marker) -> SidebarItem
-    @Binding var expandedGroups: Set<Marker.Group>
-    @Environment(\.locale) private var locale
-    @Environment(\.gameNames) private var gameNames
-
-    var body: some View {
-        let byGroup = Dictionary(grouping: markers, by: \.group)
-        let groups = gameNames.layerGroups(Set(byGroup.keys).union(allGroups))
-        ForEach(groups, id: \.self) { group in
-            if byGroup[group] == nil {
-                row(group, count: 0)
-            } else {
-                DisclosureGroup(isExpanded: Binding {
-                    expandedGroups.contains(group)
-                } set: {
-                    if $0 { expandedGroups.insert(group) } else { expandedGroups.remove(group) }
-                }) {
-                    // The collection owns the same identity used by selection and scrolling.
-                    // An inner .id adds a dynamic row-list transformation for every marker.
-                    ForEach(nearestFirst(byGroup[group] ?? []).map { (id: item($0), marker: $0) }, id: \.id) { row in
-                        // Conditional labels still contribute exactly one native List row.
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let creature = row.marker as? CreatureMarker {
-                                MobLocationLabel(marker: creature)
-                            } else {
-                                LocationLabel(title: Text(row.marker.name(in: gameNames))) {
-                                    Image(systemName: row.marker.group.symbol)
-                                }
-                            }
-                        }
-                        .tag(row.id)
-                        .repeatSidebarSelection(row.id, in: session.selection)
-                        .help(LocationAvailability.available.help)
-                        .locationMenu(session: session, position: row.marker.position,
-                                      dimension: session.selectedDimensionID, y: row.marker.yCoordinate)
-                    }
-                } label: {
-                    row(group, count: byGroup[group]?.count ?? 0)
-                }
-            }
-        }
-    }
-
-    private func row(_ group: Marker.Group, count: Int) -> some View {
-        let visibility = shown.map { shown in
-            Binding {
-                shown.wrappedValue.contains(group)
-            } set: {
-                if $0 { shown.wrappedValue.insert(group) } else { shown.wrappedValue.remove(group) }
-            }
-        }
-        return MapVisibilityRow(isShown: visibility) {
-            Label(CountedText.label(group.name(in: gameNames), count: count, locale: locale), systemImage: group.symbol)
-        }
-    }
-
-    private func nearestFirst(_ markers: [Marker]) -> [Marker] {
-        markers.sorted { hypot($0.position.x - origin.x, $0.position.y - origin.y) < hypot($1.position.x - origin.x, $1.position.y - origin.y) }
-    }
 }
 
 /// Every eye row shares spacing, accessibility and menu placement; callers add only their own commands.

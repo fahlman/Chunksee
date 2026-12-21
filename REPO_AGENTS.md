@@ -1570,8 +1570,14 @@ filesystem notifications so the test alone supplies the events being checked.
 Time Spent, Slime Chunks, Grid, marker-group headers, players, Saved Places and saved-search headings share
 MapVisibilityRow, including spacing, combined accessibility and row-scoped context menus.
 Saved Places is a counted disclosure group under the plain Places section, at the same depth as
-the other marker groups. WorldView composes native sections; LayerGroups owns marker grouping and
-rows. SidebarDisclosure reveals Saved Places and its Places ancestor for map-origin selection.
+the other marker groups. WorldView composes native sections; LocationGroups owns the group headings and
+rows of Structures, Places, Creatures, Mobs and Biomes. Every heading shows its name with its count
+(Ryan, 2026-11-19, #33). What only one section has, such as biomes with a count of 0 or mob types with
+their own inspector, is passed in as headings, never written as a second view. GroupedLocations is each
+section's immutable projection, built with the dimension's index: membership, counts and a nearest-first
+sort that runs off the main actor, only for an open group. An open group keeps its rows until a newer
+save's rows are ready. Because rows can arrive after a group finishes opening, revealing one waits until
+the group lists it. SidebarDisclosure reveals Saved Places and its Places ancestor for map-origin selection.
 Its eye buttons and context menus share one SwiftUI VisibilityCommand,
 all using Show on Map/Hide on Map. SwiftUI's accessibilityActions exposes that same command as a
 named action; the visual eye is excluded from the combined label so a disclosure heading's
@@ -2244,13 +2250,12 @@ EquipmentSection omits empty equipment for both players and pets, matching the o
 inspector sections. The pet-only “Equipment: None” row is removed; Kit's equipment applicability
 stays unchanged. Inventory grids retain empty slots because those represent storage positions.
 
-MobTypes owns one immutable presentation snapshot of located creatures: the shared point index,
-type membership, complete saved-appearance counts, special-group projection and identity lookups.
+MobTypes owns one immutable presentation snapshot of located creatures, in ID order: the shared point
+index, type membership, complete saved-appearance counts, special-group projection and identity lookups.
 Its kinds carry IDs, not names, and use ID order. GameNames derives translated names, name ordering
 and collision suffixes from the current language at presentation; those changes do not rebuild
 membership or alter selection IDs. DimensionContent replaces the catalog with each creature
-publication. The Mobs sidebar lists names only;
-type disclosures prepare nearest-first individual rows off-main when expanded. Named Creatures,
+publication. The Mobs sidebar lists each type's name and count, through LocationGroups. Named Creatures,
 Pets and Villagers remain overlapping views of those same entities. A marker appears when its
 special group is shown, or its type is shown and its appearance matches that type's filter.
 MapContent applies this OR once, so entities never acquire duplicate markers and a type filter
@@ -2629,7 +2634,7 @@ The registry description-key format has one owner inside GameNames. Displayed ru
 map-group and mob names use its shared localized natural comparison with saved IDs as the
 equal-name tie-break; storage and search item summaries use that comparison after their existing
 quantity priority. Linked pets use it within each dimension, retaining dimension-first grouping.
-LayerGroups asks the service for ordered groups and does not choose its own name order.
+LocationGroups asks the service for ordered groups and does not choose its own name order.
 The final naming audit remains before foundation step 5e and #438 are
 complete. These source changes retain the applicable map timing requirement.
 
