@@ -96,6 +96,73 @@ import Testing
         await close()
     }
 
+    /// Restoration can keep a window whose read failed, and never reads it again (Chunksee#12).
+    /// Showing the failed document in a window stands in for one macOS kept.
+    @Test func aFailedWindowReadsAgainOnceItsWorldFolderOpens() async throws {
+        let root = try TestWorld.make(chunks: []), other = try TestWorld.make(chunks: [])
+        defer { for url in [root, other] { try? FileManager.default.removeItem(at: url) } }
+        let dimension = try #require(World(contentsOf: root).dimension("minecraft:overworld"))
+            .documentURL(inWorldAt: root).resolvingSymlinksInPath()
+        let model = AppModel(defaults: TestDefaults.make(), cacheRoot: nil)
+        let (documents, created) = AsyncStream.makeStream(of: WorldDocument.self)
+        defer { created.finish() }
+        var iterator = documents.makeAsyncIterator()
+        try #require(TestDocumentWindows.makeDocument == nil)
+        TestDocumentWindows.makeDocument = { configuration in
+            let document = WorldDocument(configuration: configuration, model: model)
+            created.yield(document)
+            return document
+        }
+        defer { TestDocumentWindows.makeDocument = nil }
+        let native = try? await NSDocumentController.shared.openDocument(withContentsOf: dimension, display: true).0
+        let failed = try #require(await iterator.next())
+        for await _ in Observations<Void, Never>.untilFinished({
+            failed.openingFailure == nil ? .next(()) : .finish
+        }) {}
+        native?.close()
+        NSDocumentController.shared.document(for: dimension)?.close()
+        try #require(failed.configuration.fileURL?.resolvingSymlinksInPath() == dimension)
+
+        let window = NSWindow(contentViewController: NSHostingController(rootView: WorldDocumentView(document: failed)))
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        func close() async {
+            window.close()
+            failed.session?.close()
+            await failed.session?.waitUntilClosed()
+            await model.names.minecraft.waitUntilIdle()
+        }
+        /// The read and apply of a world folder opened from the Open panel, without its redirect.
+        func openFolder(_ url: URL) async throws {
+            let folder = WorldDocument(configuration: failed.configuration, model: model)
+            let snapshot = try await WorldDocument.Reader(folders: model.worldFolders, model: model).readFolder(url)
+            try await folder.apply(snapshot: snapshot, previous: nil)
+        }
+        do {
+            window.orderFront(nil)
+            // Another world's folder leaves the window as it is.
+            try await openFolder(other)
+            await failed.readAgain()
+            #expect(failed.session == nil)
+            #expect(failed.openingFailure == WorldOpenError.notAWorld.localizedDescription)
+
+            try await openFolder(root)
+            for await _ in Observations<Void, Never>.untilFinished({
+                failed.session == nil ? .next(()) : .finish
+            }) {}
+            let session = try #require(failed.session)
+            #expect(session.selectedDimensionID == "minecraft:overworld")
+            // Opening the folder once more leaves the loaded window alone.
+            try await openFolder(root)
+            await failed.readAgain()
+            #expect(failed.openingFailure == nil && failed.session === session && !session.isClosed)
+        } catch {
+            await close()
+            throw error
+        }
+        await close()
+    }
+
     @Test func applyFailuresPublishTheirErrorAndPreserveLoadedSessions() async throws {
         let root = try TestWorld.make(chunks: [])
         defer { try? FileManager.default.removeItem(at: root) }

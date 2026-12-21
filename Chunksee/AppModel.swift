@@ -11,6 +11,8 @@ final class AppModel {
     let worldFolders: WorldFolders
     @ObservationIgnored private var openWorlds: [UUID: WeakResources] = [:]
     private var openingReads: [UUID: OpeningRead] = [:]
+    /// World folders opened since launch. A window whose read failed watches this to read again.
+    private(set) var openedWorldFolders = 0
     private let defaults: UserDefaults
     private let cacheRoot: URL?
     private let readWorld: @Sendable (URL) async throws -> WorldSnapshot
@@ -90,9 +92,17 @@ final class AppModel {
         for world in openWorlds.values { world.value?.saveViews() }
     }
 
+    /// Call once the folder's access is remembered.
+    func worldFolderOpened() { openedWorldFolders += 1 }
+
     /// URLs are resolved by the reader off the main actor, before looking up shared resources.
     func initialDimension(at documentURL: URL, in folder: WorldFolders.Folder) async throws -> DimensionSnapshot {
-        let opening = try await openingWorld(folder, documentURL: documentURL, purpose: .opening, read: readWorld)
+        try await initialDimension(at: documentURL, in: folder, read: readWorld)
+    }
+
+    func initialDimension(at documentURL: URL, in folder: WorldFolders.Folder,
+                          read: @escaping @MainActor (URL) async throws -> WorldSnapshot) async throws -> DimensionSnapshot {
+        let opening = try await openingWorld(folder, documentURL: documentURL, purpose: .opening, read: read)
         do {
             try Task.checkCancellation()
             guard let resources = opening.resources else { throw CancellationError() }
@@ -100,7 +110,7 @@ final class AppModel {
                 // Discover additions through the same read coordinator, without retiring
                 // existing readers. A move or explicit reread still supersedes this read.
                 opening.finish()
-                return try await dimensionSnapshot(at: documentURL, in: folder, purpose: .catalog, read: readWorld)
+                return try await dimensionSnapshot(at: documentURL, in: folder, purpose: .catalog, read: read)
             }
             return DimensionSnapshot(source: .opening(opening), folder: folder,
                                      dimensionID: dimensionID, documentURL: documentURL)
