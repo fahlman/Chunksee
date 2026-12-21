@@ -33,23 +33,28 @@ final class MinecraftResources {
         self.defaults = defaults
         usesGameArtwork = defaults.object(forKey: Self.artworkKey) as? Bool ?? true
         guard let data = defaults.data(forKey: Self.bookmarkKey) else { return }
-        var stale = false
+        var isStale = false
+        // Keep a bookmark that can't be resolved now, as WorldFolders does: its disk may only be
+        // disconnected. Only the user's own Remove or a new choice ends it.
         guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
-                                relativeTo: nil, bookmarkDataIsStale: &stale) else {
-            defaults.removeObject(forKey: Self.bookmarkKey)
-            return
-        }
-        source = Source(access: WorldReadAccess(url))
+                                relativeTo: nil, bookmarkDataIsStale: &isStale) else { return }
+        let access = WorldReadAccess(url)
+        if isStale, let refreshed = Self.bookmark(for: url) { defaults.set(refreshed, forKey: Self.bookmarkKey) }
+        source = Source(access: access)
     }
 
     isolated deinit { work.close() }
 
     func choose(_ url: URL) {
         let access = WorldReadAccess(url)
-        let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
-                                             includingResourceValuesForKeys: nil, relativeTo: nil)
-        defaults.set(bookmark, forKey: Self.bookmarkKey)
+        defaults.set(Self.bookmark(for: url), forKey: Self.bookmarkKey)
         replaceSource(access)
+    }
+
+    /// Call while the folder is accessible.
+    private static func bookmark(for url: URL) -> Data? {
+        try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+                              includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
     func forget() {

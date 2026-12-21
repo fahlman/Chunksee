@@ -484,6 +484,27 @@ import UniformTypeIdentifiers
         await names.minecraft.waitUntilIdle()
     }
 
+    @Test func aMinecraftFolderThatIsMissingAtLaunchIsRememberedUntilItReturns() async throws {
+        let fixture = try ItemPictureFixture()
+        defer { fixture.remove() }
+        let defaults = TestDefaults.make(), away = fixture.root.appendingPathExtension("away")
+        defer { try? FileManager.default.removeItem(at: away) }
+        let chosen = MinecraftResources(defaults: defaults)
+        chosen.choose(fixture.root)
+        await chosen.waitUntilIdle()
+        // Copy and delete rather than move, because a bookmark follows a moved folder.
+        try FileManager.default.copyItem(at: fixture.root, to: away)
+        try FileManager.default.removeItem(at: fixture.root)
+        #expect(MinecraftResources(defaults: defaults).folder == nil)
+        try FileManager.default.copyItem(at: away, to: fixture.root)
+        let returned = MinecraftResources(defaults: defaults)
+        #expect(returned.folder?.standardizedFileURL == fixture.root.standardizedFileURL)
+        #expect(await returned.library() != nil)
+        returned.forget()
+        #expect(MinecraftResources(defaults: defaults).folder == nil)
+        await returned.waitUntilIdle()
+    }
+
     @Test func librariesShareTheSelectedFileAndRetireWithPermission() async throws {
         let fixture = try ItemPictureFixture()
         defer { fixture.remove() }
