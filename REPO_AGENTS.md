@@ -485,7 +485,6 @@ or a solid upper surface. Missing tags keep the former no-game-file water classi
 readable empty/replaced tags are authoritative. Tag refresh invalidates the map and hover inputs,
 and the tag's membership identity is computed once in the immutable surface context for tile keys.
 Water inputs are explicit, so omitting an argument cannot drop the composed tag.
-
 The depth cap and Height/Water Depth scales remain.
 WorldResources owns one WorldInfoSnapshot through RefreshLoader. Opening and refresh share the
 same Kit reads for current level metadata, seed, game rules, weather, day time, dimension borders,
@@ -804,8 +803,7 @@ formats and inhabited time. ChunkseeIndex compacts and aggregates retained facts
 keeps cached native structure/creature projections for each successful region read.
 Kit supplies actual-column surface sampling when a heightmap is absent, including
 valid default-namespace air names. Empty middle columns do not invent a biome area from a
-neighbor or unused palette entry. RegionFacts interpretation version 6 rejects earlier surface
-and empty-item facts through the existing cache validation; transform version 2 is unchanged.
+neighbor or unused palette entry.
 The held cave list and renderer colors remain app presentation policy.
 Concurrent requests share cache decoding/scanning. File-open errors and cancellation do not write
 cache entries, and a save during a scan prevents persisting that snapshot. Failed refreshes retain
@@ -1752,10 +1750,11 @@ Editing the draft never redraws the live map; Apply commits it once. WorldDefini
 `minecraft:leaves` through Kit's shared block-tag query, including enabled pack overrides. The
 shortcut selects tagged IDs in the sheet's catalog; unavailable or empty membership disables it.
 Tag refreshes update the shortcut without changing explicit choices or replacing region readers.
-Every exact ID remains editable. Saved choices remain listed after their last catalog entry
-disappears. Names in palettes are not occupancy claims.
-The dimension catalog is Kit's RegionIndex.paletteBlockIDs; the app does not read another copy of
-the chunk data for the picker.
+Every exact ID remains editable. Names in palettes are not occupancy claims.
+The dimension catalog is Kit's DimensionIndex.paletteBlockIDs, which joins the palette IDs of every
+retained region; the app does not read another copy of the chunk data for the picker. To that
+catalog the sheet adds the IDs its draft hides or highlights, and the draft starts from the saved
+choices, so a saved choice stays listed and editable after its last catalog entry disappears.
 
 TileCache keeps the unfiltered image and one latest filtered variant in each existing style and
 Surface/cutaway bucket. The stable filter hash is computed only when choices change. Disabling
@@ -2203,7 +2202,7 @@ Material geometry and its bounded cache have one owner in GameDataLibrary.
 Disabling artwork immediately retires texture colors and close-up images. Biome snapshots drop
 colormap pixels while retaining numeric definitions and their water colors, avoiding an empty
 outline frame. The palette and SF Symbols supply picture fallbacks. Typed GameResourceSource
-values keep data identity and artwork availability distinct in biome and tile cache identities;
+values keep data identity and artwork availability distinct in biome and tile cache identities.
 No default artwork-policy Boolean or string suffix can enable art accidentally. Canceled reads cannot restore old image colors. Turning artwork
 back on reuses the selected source without reopening the world. Definitions, tags, names,
 lighting, trading, readers and saved map pixels keep their existing owners throughout.
@@ -2260,7 +2259,7 @@ rendering check of these pictures are still required: no record says either was 
 artwork is included in the app or test fixtures.
 
 Kit supplies the verified 26.3 shield geometry, translations used to separate colored-bed
-parts and, in 0.57.1, the half-turns used by the straw bed. They use the same item renderer, skin
+parts and the half-turns used by the straw bed. They use the same item renderer, skin
 decoding and memory caches, with no app-side model table. Synthetic pixel tests exercise both
 bed layouts and their texture orientation, plus the shield's front plate/back handle through
 GameArtworkLibrary and native bed icons in both appearances. Kit resolves saved shield designs
@@ -2278,7 +2277,7 @@ colors and layer order, uncolored wooden supports, cold/warm picture identity, m
 fallback and native ItemIcon pixels in both appearances.
 
 The same renderer also consumes Kit's static conduit, decorated-pot, copper-golem-statue and
-mob-head geometry through the published 0.68.0 pin. Material.staticTextureAspectRatio identifies
+mob-head geometry. Material.staticTextureAspectRatio identifies
 verified whole skins, allowing
 rectangular conduit and skull images at their matching resolution ratio. Ordinary materials
 retain the square-image policy, so an unknown animation strip never becomes a stretched skin.
@@ -2491,13 +2490,12 @@ data lives in a separately compressed sidecar under the same complete key and is
 for visible regions at 800% or above. A missing or corrupt sidecar never invalidates the ordinary
 tile; a close-up request regenerates it through the existing renderer when needed. Accepted cold
 renders write both files in the existing background cache job, preserving their one scan. Detail
-loads wait for those writes before a possible cache-miss render. The version also invalidates
-pre-0.66.1 default-state fallback pixels. Each chunk is bounded to 256 KiB estimated
-material cost. A region retains at most 8 MiB, keeping a deterministic coordinate prefix if an
+loads wait for those writes before a possible cache-miss render. Each chunk is bounded to 256 KiB
+estimated material cost. A region retains at most 8 MiB, keeping a deterministic coordinate prefix if an
 unusually varied region exceeds that budget; other columns keep their normal pixels. The binary
 cache payload is bounded at 16 MiB and validates palette references, dimensions and shade values.
-Full tiles and retained surface data share the previous roughly 200 MiB budget, with visible
-regions protected as before. Previews retain their separate budget. Decoded detail surfaces are
+Full tiles and retained surface data share one budget of roughly 200 MB, and visible regions are
+never evicted. Previews have their own budget. Decoded detail surfaces are
 retained only for visible close-up regions; zooming out releases them and their chunk pictures.
 
 MapModel's existing BackgroundWork owner tracks one sidecar load and one close-up chunk job at a time, keeping work
@@ -2622,8 +2620,8 @@ is added. Trade and item searches match translated labels and saved identifiers,
 and identities across naming updates.
 Minecraft's Enchantment.getFullname is the source for description and suffix behavior; the verified
 disassembly is retained in ChunkseeKit-runs/enchantment-descriptions-evidence/codec-source-1/Enchantment.javap.
-Kit's complete scan-option identity includes the description, so changing it can invalidate a
-parameterized scan cache; this adoption does not change region/chunk traversal or renderer code.
+Kit's scan options hold no enchantment definitions or descriptions, so changing one rereads no
+region and keeps the scan cache.
 Creature consumers now use that same naming snapshot: sidebar rows, kind headings, inspector,
 shoulder and linked pets, searches, map captions and map accessibility. MobTypes retains saved
 identities, counts and appearance membership; GameNames computes translated kind ordering and
