@@ -181,7 +181,14 @@ final class WorldDocument: ReadableDocument {
     @ObservationIgnored private var applyGeneration = UUID()
     /// `openedWorldFolders` when the latest read began, so only a later folder calls for another.
     @ObservationIgnored private var worldFoldersAtRead = 0
-    var openedWorldFolders: Int { model.openedWorldFolders }
+    var openedWorldFolders: Int { model.worldFolders.openedCount }
+    /// Reads a world with this window's file coordinator. A shared read can outlive the window,
+    /// so it keeps only the configuration.
+    private var worldReader: @MainActor (URL) async throws -> WorldSnapshot {
+        { [configuration] worldURL in
+            try await WorldSnapshot.read(worldURL, coordinator: configuration.makeFileCoordinator())
+        }
+    }
 
     init(configuration: URLDocumentConfiguration, model: AppModel) {
         self.configuration = configuration
@@ -264,7 +271,7 @@ final class WorldDocument: ReadableDocument {
     func makeReader() -> Reader {
         let generation = UUID()
         applyGeneration = generation
-        worldFoldersAtRead = model.openedWorldFolders
+        worldFoldersAtRead = openedWorldFolders
         openingFailure = nil
         return Reader(folders: model.worldFolders, model: model, reuseOpenWorld: { [weak self] in
             guard let self else { return false }
@@ -298,7 +305,6 @@ final class WorldDocument: ReadableDocument {
         case .world(let dimensions):
             try Task.checkCancellation()
             worldDimensions = dimensions
-            model.worldFolderOpened()
         }
         if generation == applyGeneration { openingFailure = nil }
     }
@@ -306,16 +312,14 @@ final class WorldDocument: ReadableDocument {
     /// macOS can restore a window before its world's access exists, and then never reads that
     /// window again. Once a world folder has opened since the failed read, read the dimension again.
     func readAgain() async {
-        let opened = model.openedWorldFolders
+        let opened = openedWorldFolders
         guard session == nil, openingFailure != nil, opened != worldFoldersAtRead, let url = configuration.fileURL,
               let folder = model.worldFolders.world(containing: url) else { return }
         let generation = UUID()
         applyGeneration = generation
         do {
             // The world's other windows may be opening too; this shares their read.
-            let snapshot = try await model.initialDimension(at: url, in: folder) { [configuration] worldURL in
-                try await WorldSnapshot.read(worldURL, coordinator: configuration.makeFileCoordinator())
-            }
+            let snapshot = try await model.initialDimension(at: url, in: folder, read: worldReader)
             try await replaceSession(snapshot, generation: generation)
             if generation == applyGeneration { openingFailure = nil }
         } catch is CancellationError {
@@ -336,9 +340,7 @@ final class WorldDocument: ReadableDocument {
             // A move was reported while the snapshot was being read.
             current.discardUnused()
             guard let folder = model.worldFolders.world(containing: url) else { throw WorldOpenError.needsWorldFolder }
-            current = try await model.rereadDimension(at: url, in: folder) { [configuration] worldURL in
-                try await WorldSnapshot.read(worldURL, coordinator: configuration.makeFileCoordinator())
-            }
+            current = try await model.rereadDimension(at: url, in: folder, read: worldReader)
             try Task.checkCancellation()
             guard generation == applyGeneration else { return }
         }
@@ -370,9 +372,7 @@ final class WorldDocument: ReadableDocument {
         let generation = UUID()
         applyGeneration = generation
         guard let folder = model.worldFolders.world(containing: url) else { throw WorldOpenError.needsWorldFolder }
-        let snapshot = try await model.rereadDimension(at: url, in: folder) { [configuration] worldURL in
-            try await WorldSnapshot.read(worldURL, coordinator: configuration.makeFileCoordinator())
-        }
+        let snapshot = try await model.rereadDimension(at: url, in: folder, read: worldReader)
         try Task.checkCancellation()
         guard generation == applyGeneration else { snapshot.discardUnused(); return }
         try await replaceSession(snapshot, generation: generation)

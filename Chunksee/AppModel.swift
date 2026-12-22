@@ -11,8 +11,7 @@ final class AppModel {
     let worldFolders: WorldFolders
     @ObservationIgnored private var openWorlds: [UUID: WeakResources] = [:]
     private var openingReads: [UUID: OpeningRead] = [:]
-    /// World folders opened since launch. A window whose read failed watches this to read again.
-    private(set) var openedWorldFolders = 0
+
     private let defaults: UserDefaults
     private let cacheRoot: URL?
     private let readWorld: @Sendable (URL) async throws -> WorldSnapshot
@@ -92,8 +91,6 @@ final class AppModel {
         for world in openWorlds.values { world.value?.saveViews() }
     }
 
-    /// Call once the folder's access is remembered.
-    func worldFolderOpened() { openedWorldFolders += 1 }
 
     /// URLs are resolved by the reader off the main actor, before looking up shared resources.
     func initialDimension(at documentURL: URL, in folder: WorldFolders.Folder) async throws -> DimensionSnapshot {

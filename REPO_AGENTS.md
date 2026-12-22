@@ -690,7 +690,7 @@ An initial read or apply failure is also published to its document, without swal
 Both paths use the same failure guard. SwiftUI can retain a restored window after rejecting its read;
 that window shows the read explanation
 and a Close button instead of indefinite progress. macOS never reads such a window again, so while
-it is shown it reads itself once more after a world folder opens (`AppModel.openedWorldFolders`),
+it is shown it reads itself once more after a world folder opens (`WorldFolders.openedCount`),
 sharing the read of that world's other windows; closing it and opening the dimension afresh also works.
 The existing apply generation and current document URL reject
 retired failures; cancellation does not publish an error, and loaded sessions keep their contents.

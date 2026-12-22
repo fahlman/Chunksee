@@ -1,9 +1,10 @@
 import Foundation
+import Observation
 import Synchronization
 
 /// The user's world bookmarks own persistent identity as well as read-only access. Resolving a
 /// bookmark follows a folder move; a separately opened copy receives a different identity.
-nonisolated final class WorldFolders: Sendable {
+nonisolated final class WorldFolders: Observable, Sendable {
     struct Folder: Sendable {
         let id: UUID
         let url: URL
@@ -22,6 +23,14 @@ nonisolated final class WorldFolders: Sendable {
     nonisolated(unsafe) private let defaults: UserDefaults
     private let lock = Mutex(())
     private static let key = "worldFolderBookmarks"
+    private let observers = ObservationRegistrar()
+    private let opened = Mutex(0)
+
+    /// World folders opened since launch. A window whose read failed watches this to read again.
+    var openedCount: Int {
+        observers.access(self, keyPath: \.openedCount)
+        return opened.withLock { $0 }
+    }
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 
@@ -30,7 +39,7 @@ nonisolated final class WorldFolders: Sendable {
     func remember(_ world: URL) throws -> Folder {
         let bookmark = try world.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
         let path = world.resolvingSymlinksInPath().path
-        return lock.withLock { _ in
+        let folder = lock.withLock { _ in
             var records = resolved()
             let index: Int
             if let existing = records.firstIndex(where: { $0.url?.resolvingSymlinksInPath().path == path }) {
@@ -44,6 +53,11 @@ nonisolated final class WorldFolders: Sendable {
             let record = records[index].record
             return Folder(id: record.id, url: world)
         }
+        // Count first: this runs off the main actor, so an observer told beforehand could read
+        // the old count and never look again.
+        opened.withLock { $0 += 1 }
+        observers.withMutation(of: self, keyPath: \.openedCount) {}
+        return folder
     }
 
     /// The longest containing world wins when folders are nested. Keep temporarily unavailable
