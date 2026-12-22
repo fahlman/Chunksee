@@ -635,9 +635,8 @@ invalidates older scan envelopes, including those that stored a resolved maximum
 | `HeatMap.swift`, `SlimeChunks.swift` | Observe the presentation's visibility and the world-owned reader/seed; existing loaders own Time Spent images and incremental Slime Chunks masks |
 | `MapViewport.swift` | Conversions between view points and world blocks, with one world-to-view transform for points, region tiles and area paths, plus pan and zoom; saved chunk/region coordinates use ChunkseeKit's position types. Hover, coordinate-copy and biome lookups use Kit's containing-chunk and local-column conversions |
 | `Presentation.swift`, `GoToCoordinatesView.swift` | Coordinate values and their shared Foundation format style using ChunkseeKit’s checked block conversion, common CoordinateText digit styling, block-center geometry, and native coordinate entry; exact entity positions stay unshifted |
-| `MarkerGeometry.swift`, `MarkerStyle.swift`, `MarkerLabels.swift` | Zoom-aware marker geometry shared by drawing/picking; body, glyph, border, dimming and label presentation shared by map/export and applicable sidebar symbols; deterministic label collision layout |
+| `MarkerGeometry.swift`, `MarkerStyle.swift`, `MarkerLabels.swift` | Zoom-aware marker geometry shared by drawing/picking, with one body and symbol size at each zoom and pointer targets that don't depend on selection; body, glyph, border, dimming and label presentation shared by map/export and applicable sidebar symbols; deterministic label collision layout |
 | `PointMarkers.swift` | Immutable Places/creature presentation using ChunkseeIndex.PointIndex; converts view bounds for shared map drawing/export, hit testing and accessibility candidates |
-| `MarkerGeometry.swift` | Marker body/symbol dimensions and pointer reach, with one common size at each zoom and selection-independent targets |
 | `MapNavigation.swift`, `MapToolbar.swift`, `MapDepth.swift`, `MapZoom.swift`, `MapAdjustmentPopover.swift` | Local navigation/history and native height/zoom popovers; shared adjustment layout/buttons, with MapModel owning viewport/depth |
 | `DimensionRouting.swift` | Native opening callback, observable opening error, validated location focus and dispatch of cross-dimension app actions |
 | `SelectionModel.swift` | One live selected identity, sidebar/map actions, inspector visibility, retained overlay, derived map highlights, and scoped player-record reads |
@@ -657,6 +656,10 @@ invalidates older scan envelopes, including those that stored a resolved maximum
 | `PlayerNames.swift` | Names from the shared Minecraft folder's local caches and, while permission remains on, Mojang; name-source lifetimes and cancellation |
 | `MinecraftResources.swift` | The single installed-game folder bookmark/access owner; coherent observed source replacement, newest installed release selection, file identity and weak sharing across live documents |
 | `GameDataLibrary.swift` | Definitions, lighting and model geometry retained independently of artwork; typed data/artwork source identities |
+| `WorldDefinitions.swift`, `WorldDefinitionLoader.swift` | One world's definitions: the selected game's files with that world's enabled data packs over them, and the loader that publishes them independently of saved players |
+| `WorldReadSource.swift`, `WorldGameDataSource.swift`, `WorldWatcher.swift` | One opening, reread or move of the world folder and whether it's readable; one equality for the selected game data; and notices of files changed while the game plays |
+| `WorldInfo.swift`, `WorldInfoSnapshot.swift`, `WorldVersionNotice.swift`, `BlockDefinitionNotice.swift` | World settings and state in the inspector, the saved facts behind them, and the wording that says a world or block is newer than the selected game files |
+| `InGameMaps.swift`, `WorldMapSnapshot.swift` | Pictures, sidebar rows and details of maps made in the game, and the saved map records published together |
 | `GameArtworkLibrary.swift`, `GameModelRenderer.swift`, `ItemTexture.swift` | Off-main model/texture/thumbnail caches, saved tint adoption, native PNG decoding, orthographic projection and nearest-neighbor drawing of Kit's resolved geometry |
 | `RegionReader.swift`, `ScanCache.swift` | Coalesced Kit region reads, one versioned facts envelope per region, cancellation and draining when a world closes |
 | `CacheKey.swift` | Current file size/date stamps and stable hashes shared by tile and scan cache keys; each cache owns its entry format/version |
@@ -669,16 +672,28 @@ invalidates older scan envelopes, including those that stored a resolved maximum
 | `HelpView.swift` | On-demand native Help window with opening/navigation instructions and the User Guide link |
 | `PlayerMarkers.swift` | Saved player locations, coordinate validation, outdated state and which markers each dimension shows (data from ChunkseeKit's `PlayerInfo`); retained names are typed GameNames inputs |
 | `GamePlayerNames.swift` | Shared player name, UUID fallback, personal/named marker and inventory phrases, location headings and absent-owner labels; literal account names remain distinct from the personal pronoun |
+| `GameNames.swift`, `GamePlaceNames.swift`, `GameSearchNames.swift`, `GameLanguageChoice.swift`, `GameText.swift` | The one game-name service: requested language, English and readable-ID fallbacks, place and search wording, the choice of language file, and plain text from Kit's interpreted components |
+| `GameDuration.swift`, `Durability.swift` | Saved game ticks shown as elapsed time, and item wear as the game's bar and wording |
 | `GameBlockNames.swift` | Block names, translated filter matching/order and bounded water-depth descriptions, using the current GameNames snapshot; saved palette IDs and choices remain the input |
 | `TileCache.swift` | Unlit terrain on disk, keyed by source file stamps, complete Kit interpretation contracts and typed drawing inputs |
 | `CacheArchive.swift` | Shared binary-plist/LZFSE envelope, atomic file writes and one storage/layout revision for scans, block counts and tiles/detail |
 | `ScrollWheelInput.swift` | A small AppKit view for arbitrary-view scroll deltas, which SwiftUI on macOS 27 does not expose; native hit testing scopes input to the map and its window |
 | `MapContent.swift` | A map-content value projected directly from live feature models, with an explicit immutable naming snapshot; its shared marker candidates, hit tests and accessibility locations |
 | `MapDrawingInput.swift` | Resolved terrain presentation shared by the screen, Copy/Share, area export and their legends |
+| `MapStyle.swift`, `MapRelief.swift`, `MapLighting.swift`, `DarkSpots.swift` | Terrain styles and their fixed scales, relief from saved heights, saved-time lighting and the immutable tile image it draws, and the low-light tint; Kit owns the light rules |
+| `MapSurfaceContext.swift`, `MapBlockFilter.swift`, `MapBlockFilterView.swift`, `MapBlockCoverage.swift` | A dimension's surface and height facts for a scan, the blocks a person hides and their editor, and whether a block's picture covers its column |
+| `MapBiomeColors.swift`, `BiomeColorSamples.swift`, `BiomeBlending.swift` | One world's block and biome tint colors, the biome samples one coloring task needs, and the optional five-by-five blend |
+| `MapSurfaceDetail.swift`, `MapDetailRenderer.swift` | Compact close-up materials kept from the terrain's own scan, and the compositor that draws them for the map and exports |
+| `MapGrid.swift`, `MapLegend.swift` | Block, chunk and region lines with their labels, and the keys shared by the screen and exported images |
+| `BiomeAreas.swift`, `BiomeColors.swift` | Biome sidebar groups and patches of neighboring chunks, and their outline colors |
 | `MapScene.swift` | Biome areas and structure, Places, creature, search, player and saved-place items, sharing coordinates, drawing anchors, geometry/style, selection targets and accessibility between drawing/export and input; area shapes stay separate from point badges, and region buckets keep point drawing/pointer candidates local |
 | `ContentView.swift`, `MapView.swift` | SwiftUI views; ContentView's small AppKit attachment projects native tab selection at the inspector and checks its owning window for presentation writes (see SelectionModel) |
 | `Creatures.swift`, `PetDetails.swift` | Native creature inspector and pet appearance/collar rows, using GameNames and shared health/equipment rows; applicability and data interpretation come from ChunkseeKit |
 | `PlayerDetails.swift`, `PlayerStatus.swift`, `Equipment.swift`, `Health.swift`, `CountedText.swift`, `LinkedPets.swift` | Native player inspector, shared creature/player health and equipment rows, native fractional heart/block unit wording and counted sidebar headings, saved effect duration presentation, and links to this world's pets by owner UUID; parsing/calculation belongs in ChunkseeKit |
+| `MobTypes.swift`, `MobGroups.swift`, `MobLocationLabel.swift`, `ShoulderPets.swift` | Mob kinds with their saved appearances, sidebar groups, row symbols, and parrots carried by a player |
+| `Storage.swift`, `ItemLabel.swift`, `InspectorHeading.swift` | The table of stored items, one item picture and label with its symbol fallback, and the heading every information panel shares |
+| `SavedGroupVisibility.swift`, `SidebarReselection.swift` | Which groups a dimension shows when no choice is saved, and the action for clicking a row that's already selected |
+| `TestHost.swift` | The test host’s app, which opens a document only when a test supplies its isolated one |
 | `SidebarItem.swift`, `SidebarDisclosure.swift` | Live sidebar-item types and resolved creature list routes, each dimension view's expanded groups and revealing a map marker's ancestors |
 
 `DocumentGroup` owns opening, recent documents, windows, tabs and restoration. A world folder
