@@ -1,3 +1,4 @@
+import ChunkseeIndex
 import SwiftUI
 
 /// A sidebar group's name and symbol. `id` is also the heading's selection: a group with details of
