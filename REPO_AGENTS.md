@@ -115,67 +115,25 @@ Five of them come up often: old #469 is #9, #523 is #15, #568 is #26, #596 is #3
     ChunkseeKit's `REPO_AGENTS.md`).
   - `Package.resolved` is tracked, so every build resolves the same ChunkseeKit commit.
   - Release order: tag ChunkseeKit first, then bump the pin here.
-  - Kit 0.94.0 reads the final Minecraft 26.4: one-name biome palettes take their chunk's layout
-    (per-block under `status`, cells under `Status`), save upgrades follow 26.4's textual
-    namespace rule, game JSON reads integers past the long range, and the generated game facts
-    come from the final 26.4 client. Terrain interpretation revision 4 and assets revision 3 change
-    the cache identities the app already keys on (`Chunk`, `GameAssets` and `RegionFacts`
-    interpretation versions), so drawn tiles, scans, block counts and dark spots rebuild once;
-    no app cache code changes.
-  - Kit 0.93.1 reports an unreadable portal-data folder as a read failure instead of an empty
-    result. The app does not use the changed standalone portal query; its region-fact path and
-    cache interpretation versions are unchanged, so this patch adoption adds no cache rebuild.
-  - Kit 0.93.0 makes the block-count matching/nearest queries throw on task cancellation;
-    the app handles cancellation in its existing background query path and rejects retired
-    results before publication. Count progress coalesces in WorldQueryStore as described below.
-  - Kit 0.92.0 removes unused public declarations and discarded RegionContents projections.
-    Tests retain their original save-version inputs as literals after removal of
-    SaveVersion/DataVersion. Production uses the full region scan, whose saved facts and
-    regionFacts 36/blockCounts 1 interpretation remain unchanged. Neither adoption adds a
-    cache rebuild beyond the coordinated adoption below.
-  - Kit 0.91.0 supplies full matching chunk/group totals alongside the nearest limited rows,
-    and distinguishes failed region-folder discovery from a complete empty listing. Search
-    headings keep the full total; refreshes retain the index, heat map, drawn tiles and block
-    counts when their source folder cannot be listed. Saved-fact interpretation versions stay
-    unchanged, so this follow-up adds no cache rebuild beyond the coordinated adoption below.
-  - Kit 0.90.0 supplies compact RegionFacts revision 36, filtered biome/structure pieces,
-    independent terrain-only block counts with revision 1, dynamic ore groups, nearest-first
-    count queries and canonical property-list identities. Core readers no longer count blocks;
-    the world's demand-driven count store owns that work. The app uses new plist envelopes and
-    preference keys without migrating old JSON records. Renderer interpretation remains 38;
-    storage has its own version. The coordinated app adoption rebuilds caches once.
-  - Kit 0.89.0 retains typed saved health inputs and resolves maximum health against the
-    current enchantment definitions. Creature and player details use its explicit
-    `maximumHealth(enchantments:)` query. Readers no longer take definitions, so changing
-    enchantments keeps region readers and scan caches. RegionFacts revision 35 rebuilds
-    older saved facts once; later definition changes reuse those inputs without a region read.
-  - Kit 0.88.0 supplies Minecraft-derived villager defaults and retains the original
-    VillagerData through `Villager.savedData`. Names, search and map labels consume that
-    interpretation directly; the app adds no fallback parsing or default table. A missing
-    whole record on a zombie villager leaves its randomly chosen profession unavailable.
-    RegionFacts revision 34 and asset-reader revision 2 invalidate affected cached values
-    through the existing shared identities. Terrain and lighting identities stay unchanged.
-  - Kit 0.87.1 selects tied notable-block deposits in a stable order before applying the
-    search limit. The app keeps its display ordering and consumes that membership directly,
-    so unchanged searches retain their listed chunks and map pins. GameNames uses Kit's
-    `PlayerInfo.shortIdentifier(for:)` for unnamed-player UUID fragments; the app owns the
-    surrounding localized wording. Full UUID identities remain unchanged. That release
-    changes no terrain, region-fact, artwork or light interpretation version and needs no
-    cache invalidation.
-  - Kit 0.86.0 owns the game archive's file-validity identity. The app uses its public
-    SourceIdentity, captured source identity and validity check instead of copying stat fields.
-    Its existing game-source cache text and interpretation versions remain unchanged.
-  - Kit 0.85.0 keeps saved NBT text strings literal. Historical JSON text is normalized by
-    the reader at the game's field-specific upgrade boundaries; callers with standalone JSON
-    use `TextComponent.content(json:)`. The app's labels and search preserve quoted and
-    JSON-looking saved names. RegionFacts revision 33 rebuilds saved-text facts once;
-    terrain, lighting and artwork interpretation identities are unchanged by this release.
-  - Kit 0.84.0 removes `GameAssets.Version: Decodable`; version-notice fixtures now use
-    `GameAssets` and its `version` property, matching the production reader. The existing
-    Kit interpretation identities invalidate older terrain and region-fact caches on adoption.
-  - Kit 0.66.1 supplies verified omitted 26.3 block properties to model and tint resolution.
-    TileCache version 25 combines saved-time lighting, optional nighttime status and deferred
-    close-up texture data, and invalidates colors drawn before the compact-default fix.
+  - ChunkseeKit's release notes say what each version changed. What the app relies on it for:
+    - **Cache identities:** the terrain, light, assets, region-facts and block-count interpretation
+      versions are Kit's. A new pin that changes one rebuilds what it covers once, with no app cache
+      change. `TileCache.rendererVersion` covers the app's own drawing only, and storage layout has
+      its own version.
+    - **Failed reads:** a folder that can't be listed is a failed read, not an empty one, so the
+      index, heat map, drawn tiles and block counts stay as they were.
+    - **Block counts:** a count can end early with cancellation, which the background query path
+      handles, and results for a replaced request are dropped before they're published. Core readers
+      don't count blocks; the world's count store asks for them. Search headings show the full total
+      even when the list is shortened, and keep Kit's choice of which deposits are listed.
+    - **Health:** creature and player details ask Kit's `maximumHealth(enchantments:)`, so changed
+      enchantment definitions need no region read and keep the readers and scan caches.
+    - **Villagers:** the game's defaults come from Kit, with no fallback parsing or default table in
+      the app. A zombie villager with no saved record has a profession nobody can know.
+    - **Names and text:** saved names that look like JSON or contain quotes are shown as written.
+      Unnamed players use Kit's `PlayerInfo.shortIdentifier(for:)`; the app owns the words around it.
+    - **Game files:** Kit's `SourceIdentity` and its validity check say whether a game archive
+      changed. The app doesn't copy file dates or sizes for that.
 
 ## Foundation structure
 
@@ -498,8 +456,7 @@ concise. This also disambiguates different paths within a namespace and unavaila
 labels as well as items. Identifier syntax and default namespaces come from ChunkseeKit's `Identifier`;
 the app only formats its path or retains an unfamiliar value as readable fallback text. Vanilla
 structure/place groups and block-color lookup require the Minecraft namespace, leaving custom
-IDs distinct. The RegionFacts cache and tile-renderer version 8 discard classifications and pixels
-made before this adoption. Structures retain their variant word order; the three vanilla dimension labels
+IDs distinct. Structures retain their variant word order; the three vanilla dimension labels
 remain localized. Window titles and native tab labels use the same dimension name, with the world name as the
 subtitle. Names do not replace identifiers or document URLs.
 DimensionPresentation.mapTitle supplies the world name to that same style for the map's accessibility
@@ -528,7 +485,7 @@ or a solid upper surface. Missing tags keep the former no-game-file water classi
 readable empty/replaced tags are authoritative. Tag refresh invalidates the map and hover inputs,
 and the tag's membership identity is computed once in the immutable surface context for tile keys.
 Water inputs are explicit, so omitting an argument cannot drop the composed tag.
-Tile renderer version 35 discards the older fluid classification and water pixels.
+
 The depth cap and Height/Water Depth scales remain.
 WorldResources owns one WorldInfoSnapshot through RefreshLoader. Opening and refresh share the
 same Kit reads for current level metadata, seed, game rules, weather, day time, dimension borders,
@@ -555,8 +512,6 @@ Non-region saved-data notifications refresh maps, while
 region writes, dimension catalog changes and game-resource changes do not. The map reader uses
 only the world's root and the metadata in each map file, so unreadable level metadata does not
 prevent readable maps from advancing. Close and source replacement reject retired results.
-Kit 0.80.0 supplies this read result; its terrain revision 2 and region-facts revision 30 also
-retire the previous reader caches through the existing typed identities, with no app-owned bump.
 
 WorldLifetimeTests keeps the app owner alive across repeated real document-reader openings and
 checks that closed world resources, sessions, search/slime models and the info loader are released
@@ -618,9 +573,8 @@ sampling/height choices. Ore grouping belongs to the independent count query and
 core readers. Old index passes cannot publish into the replacement
 generation. Heat maps rebind to the new reader, and retired readers/loaders drain under the world's
 BackgroundWork owner.
-Tile renderer version 27 invalidates the previous interpretation. Source/color and surface keys
-continue to distinguish their own inputs; Kit's whole RegionFacts interpretation version
-invalidates older scan envelopes, including those that stored a resolved maximum health.
+Source/color and surface keys distinguish their own inputs; Kit's whole RegionFacts interpretation
+version invalidates older scan envelopes.
 
 | File | Owns |
 |---|---|
@@ -848,7 +802,7 @@ with the shared surface sample elsewhere. Vanilla Nether metadata gives Y64; the
 also supports remapped/custom dimension IDs. Kit owns biome usage, section counts/heights,
 formats and inhabited time. ChunkseeIndex compacts and aggregates retained facts; app RegionIndex
 keeps cached native structure/creature projections for each successful region read.
-Kit 0.39.0 supplies actual-column surface sampling when a heightmap is absent, including
+Kit supplies actual-column surface sampling when a heightmap is absent, including
 valid default-namespace air names. Empty middle columns do not invent a biome area from a
 neighbor or unused palette entry. RegionFacts interpretation version 6 rejects earlier surface
 and empty-item facts through the existing cache validation; transform version 2 is unchanged.
@@ -876,9 +830,9 @@ the directory. World-owned startup maintenance
 discards the previous layout once, writes a completion marker and marks the world folder used.
 Region reads, block counts and map renders await only that preparation task. Pruning other
 worlds follows in independent background work; closing drains both tasks through BackgroundWork.
-The existing world-level LRU pruning keeps its owner. Storage changes leave renderer version 38
-unchanged because the drawing output is unchanged. Storage/layout revision 2 unifies the
-pre-release envelopes and names the cleanup marker; it does not alter Kit's interpretation.
+The existing world-level LRU pruning keeps its owner. A storage change leaves the renderer version
+alone when the drawing output is the same. The storage/layout revision also names the cleanup
+marker; it does not alter Kit's interpretation.
 
 MapModel retains keyed ordinary, preview and close-up images. Prepared-image keys add the height
 scale and saved-lighting preparation to the unlit surface key; clock angles remain drawing inputs
@@ -900,7 +854,7 @@ choice, while menus, legends, rendering and export use the shown style. Height r
 scale becomes available. Choosing Normal while it is the temporary fallback replaces the saved
 Height choice. A shown-style change cancels obsolete renders and clears
 pixels, while retaining the viewport, cutaway height, named columns and pending coordinate reads.
-TileCache version 15 separates each style's Surface/latest-cutaway entries; Height keys include
+TileCache separates each style's Surface/latest-cutaway entries; Height keys include
 MapHeightScale's saved build bounds and optional sea level. Switching styles retains the other
 styles' cached tiles. No scan-cache change is needed.
 MapStyle declares material-color, lighting, shadow and close-up-detail use and height-scale
@@ -931,7 +885,7 @@ surface, so changed height-scale metadata can relight a cache hit without reread
 and Water Depth keys therefore do not include the lighting scale; Height's baked palette still does.
 Cache writes retain the existing map-owned cancellation/draining lifecycle.
 
-MapLighting projects Kit 0.62.0's savedSkyLighting and dimension time metadata into drawing inputs.
+MapLighting projects Kit's savedSkyLighting and dimension time metadata into drawing inputs.
 WorldResources owns one saved-lighting RefreshLoader shared across dimensions. Its declared source
 is the Minecraft-folder generation and selected game-data library identity. Same-source clock,
 level, generation-settings and pack changes coalesce behind a running read. Failure retains that
@@ -1038,7 +992,7 @@ while another map task finishes, and never waits for a sibling tab. Per-region r
 generations and active handles still own replacement and selective cancellation; canceled tasks
 stay in the common registry until they return. World close rejects late pixels and copy results.
 Cutaway scans from at/below Y with no roof skipping. Surface keeps its existing Nether behavior.
-Export uses the same current map. Tile renderer version 6 keys cutaways by Y and retains Surface
+Export uses the same current map. TileCache keys cutaways by Y and retains Surface
 plus the latest cutaway per region, rather than every slider intermediate. Slider limits come from
 the saved dimension type, including custom definitions, without changing terrain or roof behavior.
 
@@ -1299,11 +1253,11 @@ and drawing, and a spatial lookup limits comparisons to nearby accepted labels.
 Unopened Loot reuses Places, its per-dimension hidden-by-default toggle, search, point buckets,
 selection, accessibility and coordinate copying. Sealed containers come from RegionFacts through
 ItemContainer.isSealedLoot and lootTable; the app names the saved table without predicting items
-or inferring surrounding structures. Chest minecarts retain their saved UUID through Kit 0.34.0,
+or inferring surrounding structures. Chest minecarts retain their saved UUID through Kit,
 so colocated carts stay distinct and selection survives movement; only missing/unreadable IDs use
 the existing kind/position fallback policy. Block containers use their fixed block coordinates.
-Opened containers disappear from the group on the existing region refresh. Kit interpretation
-version 3 rereads cached containers for UUIDs; the app adds no second cache or file reader.
+Opened containers disappear from the group on the existing region refresh. The app adds no second
+cache or file reader.
 
 InspectorHeading supplies the selected item's icon, headline and accessibility heading for
 creature, player, portal, in-game map, World Info and Storage panels. World Info and Storage
@@ -1367,8 +1321,8 @@ It keeps kind, literal custom name, book title/author and optional one; native v
 environment locale for count and phrase formatting. ItemAppearance retains shared count and
 durability formatting, symbols, colors and enchantment styling.
 Format parsing and applicability stay in Kit.
-The RegionFacts cache rereads earlier entries with Kit 0.29's versioned pet health, equipped modifiers,
-shared UUID interpretation and cleaned display text. Earlier corrections remain: stable creature UUIDs,
+RegionFacts holds Kit's pet health, equipped modifiers,
+shared UUID interpretation, cleaned display text, stable creature UUIDs,
 preserved legacy item wear, structure heights, cave-biome membership, checked entity-container
 positions and missing villager-level defaults. A marker uses its saved
 entity UUID across movement and shared positions, with the older position fallback only when
@@ -1443,7 +1397,6 @@ progress remains readable. The loader rejects late source results, including a r
 old source. Region-only notifications do not reread records; other world changes conservatively
 refresh only requested players, leaving record-file discovery and older layouts in Kit.
 
-Tile-cache renderer version 7 refreshes surfaces affected by Kit 0.29's heightmap correction.
 When a packed heightmap has an ambiguous width, the renderer's existing block scan finds the
 surface; it does not infer a dimension's build height from its occupied sections.
 
@@ -1719,7 +1672,6 @@ BiomePresentation only projects those typed results into names, world-space fill
 marker positions. The app does not repeat neighbor walks or boundary membership checks. Every
 area remains visible, including single chunks; file reads and cache interpretation are unchanged.
 
-
 SidebarActionRow supplies native icon/title presentation, plain control styling and help for
 Save Search, Save Place and Find Player Names. Actions precede their group's items so they stay
 reachable in long lists; the underlying Button or SettingsLink and existing model own behavior.
@@ -1802,12 +1754,8 @@ shortcut selects tagged IDs in the sheet's catalog; unavailable or empty members
 Tag refreshes update the shortcut without changing explicit choices or replacing region readers.
 Every exact ID remains editable. Saved choices remain listed after their last catalog entry
 disappears. Names in palettes are not occupancy claims.
-Kit 0.54.0 added the dimension catalog through RegionIndex.paletteBlockIDs; the app requires
-0.54.1 for its bounded archive-reader fix.
-Its RegionFacts interpretation version 7 invalidates older catalog-less scan archives once;
-the app does not read another copy of the chunk data for the picker. The cumulative dependency
-also retains the reviewed container models, block-state and biome/tint APIs and adopts the
-bounded archive reader.
+The dimension catalog is Kit's RegionIndex.paletteBlockIDs; the app does not read another copy of
+the chunk data for the picker.
 
 TileCache keeps the unfiltered image and one latest filtered variant in each existing style and
 Surface/cutaway bucket. The stable filter hash is computed only when choices change. Disabling
@@ -1828,7 +1776,7 @@ RegionTileRenderer keeps the ordinary terrain profile while the layer is off; wh
 is available, it uses the shared terrain/light profile and samples the block above each displayed
 surface during the same decode. The layer indicates only whether ordinary monsters can pass the
 clear-night light check, not full spawnability. Missing, stale or unsupported facts remain unknown.
-TileCache version 24 stores optional status bytes, with separate on/off slots and rule identities.
+TileCache stores optional status bytes, with separate on/off slots and rule identities.
 The map, legend and exports use red dots for dark areas and stripes for unknown light, so colour
 is not the only distinction. The pointer and centered accessibility readout share MapModel's
 top-block cache and pending reads. Only Dark Spots requests a center read; moving, hiding, saving
@@ -2256,13 +2204,12 @@ Disabling artwork immediately retires texture colors and close-up images. Biome 
 colormap pixels while retaining numeric definitions and their water colors, avoiding an empty
 outline frame. The palette and SF Symbols supply picture fallbacks. Typed GameResourceSource
 values keep data identity and artwork availability distinct in biome and tile cache identities;
-TileCache version 28 retires earlier pixels. No default artwork-policy Boolean or string suffix
-can enable art accidentally. Canceled reads cannot restore old image colors. Turning artwork
+No default artwork-policy Boolean or string suffix can enable art accidentally. Canceled reads cannot restore old image colors. Turning artwork
 back on reuses the selected source without reopening the world. Definitions, tags, names,
 lighting, trading, readers and saved map pixels keep their existing owners throughout.
 
 GameArtworkLibrary resolves picture models and saved dye/potion colors through published Kit
-APIs. Kit 0.66.1 owns saved model-reference, trim-material, custom-model-data and banner-design selection through
+APIs. Kit owns saved model-reference, trim-material, custom-model-data and banner-design selection through
 ItemStack.itemModelSelection. Both cold and warm lookups use immutable native cache keys containing
 that entire Hashable selection; image keys also include resolved tints. The app does not reconstruct
 a partial string identity. Custom conditions, strings, numeric ranges and colors stay in Kit;
@@ -2294,7 +2241,7 @@ Missing jars/resources, unsupported special models and non-square animation stri
 symbols. Static fallback variants omit live predicates; firework tint uses the
 definition default.
 
-Kit 0.61.0 also owns item-atlas palette-source precedence and AssetPaletteMapping. ItemTexture
+Kit also owns item-atlas palette-source precedence and AssetPaletteMapping. ItemTexture
 uses ImageIO's bounded 8-bit straight gray/RGB pixels for palette matching before the existing
 CGContext conversion to premultiplied RGBA. Palette inputs are limited to 4,096 pixels and
 unsupported layouts/missing resources remain unavailable; no game palette math or trim catalog
@@ -2303,7 +2250,7 @@ so map colors and tint colormaps keep their existing decoding and cannot reuse a
 Tests cover trim/dye cache identity, warm native icons in both appearances, older untrimmed armor,
 source precedence, raw map isolation, source retirement, partial alpha and palette bounds.
 
-Kit 0.50.2 supplies verified 26.3 closed single-chest and shulker geometry through the same
+Kit supplies verified 26.3 closed single-chest and shulker geometry through the same
 AssetItem cuboids. The existing item renderer and caches therefore draw their installed skins
 without an app-side shape table, item-ID catalog or special-renderer branch. Chest date choices
 use the static fallback. Unsupported game versions/models or missing skins retain the symbols.
@@ -2315,7 +2262,7 @@ Kit supplies the verified 26.3 shield geometry, translations used to separate co
 parts and, in 0.57.1, the half-turns used by the straw bed. They use the same item renderer, skin
 decoding and memory caches, with no app-side model table. Synthetic pixel tests exercise both
 bed layouts and their texture orientation, plus the shield's front plate/back handle through
-GameArtworkLibrary and native bed icons in both appearances. Kit 0.66.1 resolves saved shield designs
+GameArtworkLibrary and native bed icons in both appearances. Kit resolves saved shield designs
 into ordered dyed material overlays on the same plate/handle geometry. ItemTexture composites
 the premultiplied pixels before projection, so the shared depth test still protects the nearer
 handle. Every face reuses one immutable composed skin. Base, layer sources and composed results
@@ -2323,7 +2270,7 @@ share the existing per-picture 16 MiB retention limit; source dimensions must ma
 cost includes the overlay recipes. No app dye palette, pattern parser or shield renderer is added.
 Tests cover cold/warm identity, layer order, cancellation, source retirement, unavailable layers,
 the common budget, handle occlusion and native ItemIcon pixels in both appearances. Plain shields
-keep their original picture. Kit 0.66.2 supplies standing and wall banner geometry, its fixed
+keep their original picture. Kit supplies standing and wall banner geometry, its fixed
 inventory cloth pose, definition base dye and saved patterns through these same shared owners.
 The app has no banner-specific drawing or pattern rules. Synthetic banner tests verify cloth
 colors and layer order, uncolored wooden supports, cold/warm picture identity, missing-pattern
@@ -2341,7 +2288,7 @@ selection, and their cost estimates include its retained strings. An entry large
 cache's budget may draw but is not retained there. No app-side shape, item-ID or pattern table is
 added. Public-path tests cover rectangular skins, higher-resolution ratios, unavailable-resource
 fallbacks, distinct pot sides, warm cache identity, oversized keys and native ItemIcon pixels.
-Kit 0.69.0 supplies the unprofiled default and explicit local-resource player-head skins through
+Kit supplies the unprofiled default and explicit local-resource player-head skins through
 that same renderer. ItemModelSelection.headSkin keeps their cache identities distinct; model and
 image insertion costs include any retained skin identifier, even when an item-model override
 does not use it. Unresolved accounts and missing local resources retain the existing symbol.
@@ -2407,7 +2354,7 @@ textures use GameModelRenderer's shared missing-image cube/pattern, including it
 averaged map colors and close-up pixels. Atlas interpretation must finish before an absent PNG
 can establish a missing sprite. Unreadable images, unsupported formats, unresolved state and
 unavailable atlas context retain the prior fallback; colormaps and mob-color samples never use
-the marker as real color data. Tile renderer version 36 invalidates earlier fallback pixels.
+the marker as real color data.
 Block information uses GameDataLibrary's independent definition-presence query, even with artwork
 off. The hover and centered accessibility readouts use the version-scoped wording Ryan chose on
 2026-10-28. The version name comes from
@@ -2427,7 +2374,7 @@ orthographic top view. It averages visible premultiplied pixels, excluding trans
 weights model alternatives. Multipart combinations are bounded at 64 and visible faces at 4096;
 unresolved or over-budget models retain BlockColors. Animated strips use their first image frame.
 
-Constant block tints apply. Item element faces and map block faces use Kit 0.58.0's shared
+Constant block tints apply. Item element faces and map block faces use Kit's shared
 texture coordinates. The block path additionally applies UV lock using the original face
 direction before rotating geometry, so rotated locked partial faces sample the correct texture
 area. The app has no face-UV corner or rotation rule of its own. Ambiguous compact states retain
@@ -2435,12 +2382,11 @@ the existing fallback; no registry defaults are invented. Transparent map blocks
 the map's rules. Height ignores the asset source.
 The shared library bounds color results (including misses), reuses decoded textures, and clears
 all caches on retirement. A retired reader cancels map work instead of caching fallback colors
-under its old source key. TileCache version 17 invalidates previous UV-lock fallback pixels and
-includes a stable file-identity/version source key; changing or removing the source cancels old map jobs and redraws through MapModel's
+under its old source key. TileCache includes a stable file-identity/version source key; changing or removing the source cancels old map jobs and redraws through MapModel's
 existing invalidator. No archive or installed artwork is bundled. At 800% and above, the close-up map draws supported
 selected block models through this same projection, UV, tint and rasterization path. Kit owns the
 position-based weighted/multipart choice; the app never duplicates its seed formula or catalog.
-Kit 0.66.1 supplies verified omitted 26.3 default properties to those same model and tint readers;
+Kit supplies verified omitted 26.3 default properties to those same model and tint readers;
 the app neither edits saved states nor keeps a second registry of default properties.
 
 Biome colors use an immutable `MapBiomeColors` snapshot per WorldResources, shared by its
@@ -2503,13 +2449,12 @@ Ring reads use the same chunk limit, without terrain traversal or retained block
 phases retain cancellation; there is no world-wide biome cache or task owner.
 Those ring reads use Kit's `Chunk.keysNotNeededForBiomes` profile, so unrelated block palettes
 and heightmaps are not decoded. The shared Chunk/biomeSnapshot reader still validates the
-retained biome data. Valid biomes remain usable when a neighbor's block palette is malformed;
-TileCache renderer version 27 also rebuilds older tiles that may have cached fallback colors there.
+retained biome data. Valid biomes remain usable when a neighbor's block palette is malformed.
 Before coloring columns, each chunk task gathers the tint, floor and water sample positions,
 selects their cells through Kit, and reads each distinct cell once grouped by source chunk.
 It interns the resulting names into task-local color values and integer position indices. The
 per-column color loop does not read shared row dictionaries, saved palettes or biome names.
-TileCache version 18 keys the seed/color source, saved source-height limits and all nine region
+TileCache keys the seed/color source, saved source-height limits and all nine region
 file stamps, including absent neighbors. Live region changes cancel and invalidate neighboring
 tiles, and the existing job identity rejects old publication. Height and unavailable-asset paths
 keep their existing file dependencies.
@@ -2536,7 +2481,7 @@ a reload that remains pending across overlapping autosaves. Read errors retain t
 snapshot; successful empty catalogs clear it. Closing releases the world's/maps' color references.
 
 Close-up texture detail retains selected states, tints, roof shade and filter emphasis from the
-existing terrain scan in chunk-local palettes. TileCache version 25 stores one shared material
+existing terrain scan in chunk-local palettes. TileCache stores one shared material
 palette per region, with bounded references preserving each chunk's local palette addresses.
 Repeated states and tints are encoded and decoded once per region; immutable chunk memory costs
 are computed once. The ordinary tile retains its pixel/height/water payload plus optional
@@ -2603,8 +2548,7 @@ allocation overhead contribute to the unchanged detail budgets. The data lives
 beside the existing compact indices, with bounded decoding and validation of flags, columns,
 materials and heights. The region budget remembers its first omitted chunk index, so later, smaller
 completions cannot fill space past that prefix. The sidecar preserves and validates this boundary;
-mixed-size completion orders retain identical data. Cache version 38 invalidates earlier pixels
-and sidecar formats.
+mixed-size completion orders retain identical data.
 More than 256 partial layers in one column use the first visible block's flat fallback, bounding
 transient scan storage before those detail budgets apply. Columns without usable ground use that
 same fallback. No second world read is needed to draw retained layers at close zoom.
@@ -2644,9 +2588,7 @@ functions and search requests require an explicit snapshot; GameNames.unavailabl
 deliberate no-language state. No convenience accessor silently substitutes fallback names.
 Language reads use GameDataLibrary and remain available when Use Game Artwork is off; changing
 artwork leaves the language publication and shared searches intact.
-Language selection does not change world parsing or scan membership. The Kit 0.78.0 adoption
-uses RegionFacts interpretation 28 and tile renderer version 34 to discard saved projections
-and pictures from the earlier JSON numeric/member interpretation.
+Language selection does not change world parsing or scan membership.
 
 Effects, merchant ranks, statistics, notable-block search labels,
 game modes and difficulty use the game’s keys. Statistics retain their saved values and Kit-owned
@@ -2668,7 +2610,7 @@ forwarders are removed. These APIs preserve the existing text, source identity a
 Dimension labels, collision suffixes and map titles come from GameNames.dimensionStyle(for:).
 DimensionPresentation supplies live context and holds no naming policy or separate catalog.
 Item labels, literal custom/book names, enchantment descriptions and trade offers now share
-GameNames too. Kit 0.81.0 supplies interpreted enchantment description components alongside maximum
+GameNames too. Kit supplies interpreted enchantment description components alongside maximum
 levels. WorldDefinitionLoader publishes an immutable naming context with its completed definitions;
 equal contents reuse its identity. WorldResources combines that context with the current language
 only when it belongs to the selected game source. Same-source refreshes retain coherent names,
@@ -2743,7 +2685,7 @@ existing app wording and readable fallback for unfamiliar saved slots. Equipment
 only the nonempty rows and their order; player and creature equipment membership is unchanged.
 World Info gets game-rule names and sorted rows from GameNames, retaining every raw saved ID and
 value. Modern IDs use the game's registry description-key format. Older literal keys can use the
-direct replacement exposed by Kit 0.82.0 from the selected game's language metadata; the app does
+direct replacement exposed by Kit from the selected game's language metadata; the app does
 not guess replacements or follow chains. Per-key selected-language/English fallback and readable
 saved words remain available without artwork or game files. WorldDetails retains the typed
 wandering-trader rule interpretation and no longer formats rule names.
@@ -2772,9 +2714,7 @@ same GameNames language snapshot as the rest of the window. Minecraft's substitu
 accept `%s`, numbered `%n$s` and `%%`; malformed templates retain the whole template. Numeric
 arguments retain Kit's integer/Float/Double distinction and use Java's corresponding
 decimal/scientific presentation; the app never guesses the kind from a rounded value.
-The shared Kit 0.78.0 pin supplies these argument kinds and the corrected resource numbers.
-Tile version 34 from the naming integration already invalidates pictures from the old reader;
-reading advancement definitions does not change terrain drawing or require another invalidation.
+Reading advancement definitions does not change terrain drawing or its cache.
 No game-file parser is added here. Layout
 is bounded to 65,536 visits/fragments, 128 interpreted levels, and 16 MiB each of output and
 visited translation templates. A title that exceeds those bounds uses its readable ID.
