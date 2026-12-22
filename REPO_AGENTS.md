@@ -2743,8 +2743,6 @@ map-group and mob names use its shared localized natural comparison with saved I
 equal-name tie-break; storage and search item summaries use that comparison after their existing
 quantity priority. Linked pets use it within each dimension, retaining dimension-first grouping.
 LocationGroups asks the service for ordered groups and does not choose its own name order.
-The final naming audit remains before foundation step 5e and #438 are
-complete. These source changes retain the applicable map timing requirement.
 
 PlayerRecords owns the displayed advancements; both the definition reader and inspector use
 that one value. It asks Kit for those advancements' actual display titles,
