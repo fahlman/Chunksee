@@ -22,7 +22,7 @@ Ryan's rules, approved 2026-10-25:
 - **No self-made maintenance.** A new Minecraft version should need no code change, or at
   most one tool run.
 
-Ryan's storage rule, approved 2026-11-15 (#581): the app and Kit write property lists for their
+Ryan's storage rule, approved 2026-11-15: the app and Kit write property lists for their
 own persistence and cache identities, never JSON. Existing JSON stores start fresh; do not add
 conversions. External Minecraft and service JSON remains readable. Kit's transient external-input
 normalization and historical sign/book spelling stay within that reader exception, not storage
@@ -37,11 +37,9 @@ Existing implementation notes below describe the current code and its evidence; 
 exceptions to these rules. The migration is coordinated in
 [fahlman/ChunkseeKit#222](https://github.com/fahlman/ChunkseeKit/issues/222):
 Kit's readers and generated code facts come first, then their published API is adopted here.
-Names and naming exceptions are tracked on #438 and fahlman/ChunkseeKit#225; hidden saved facts
-on #439 and fahlman/ChunkseeKit#229/#235; structure membership on #435 and
-fahlman/ChunkseeKit#233; biome lists and colors on #436 and fahlman/ChunkseeKit#223; missing
-pictures on #430/#433 and fahlman/ChunkseeKit#234/#236; and dynamic version notices on #434
-and fahlman/ChunkseeKit#237. #431 retains the separately held snapshot preparation.
+That is finished for names, hidden saved facts, structure membership, biome lists and colors,
+missing pictures and version notices. fahlman/ChunkseeKit#232 tracks the app facts that still come
+from hand-kept lists.
 Map palettes, marker colors and SF Symbols are presentation choices; they must not decide what
 exists or hide saved data. Existing cave-biome inference remains subject to Ryan's hold on
 fahlman/ChunkseeKit#130.
@@ -50,11 +48,15 @@ fahlman/ChunkseeKit#130.
 
 Chunksee is a Mac app for viewing Minecraft: Java Edition worlds. Ryan approved it on 2026-10-09.
 It was called MCWorld until 2026-10-10, when it and its engine (MCWorldKit, now ChunkseeKit) were
-renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names.
+renamed; earlier issues, PRs and commits use the old names.
 
-- **First scope:** open a world and show a top-down view of it.
-- **Later:** overlays for strongholds, villages and other structures. These aren't approved for
-  work yet.
+This repository replaced an older one on 2026-11-25, and open issues got new numbers. Numbers in
+commits and comments from before that day belong to the old repository, which no longer exists.
+Five of them come up often: old #469 is #9, #523 is #15, #568 is #26, #596 is #33, and PR #472 is
+#1. Write a decision here as its date and a few words, so it doesn't depend on a number.
+
+- **Scope:** open a world and show a top-down view of it, with layers for what the save holds, such
+  as structures, places, creatures, players and biomes. [README.md](README.md) describes them.
 - **Dependency direction:** **Chunksee app → ChunkseeKit and ChunkseeIndex**. ChunkseeKit is the
   open-source engine that reads world files (fahlman/ChunkseeKit); the same package's ChunkseeIndex
   product owns shared aggregation. This app owns presentation. World-format rules belong in
@@ -81,13 +83,11 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
   - read-only access to files the user selects
   - app-scoped security-scoped bookmarks
   - outgoing network connections (`network.client`), used only to look up player names from Mojang
-    when the user turns that on. Ryan approved this on 2026-10-10 (fahlman/Chunksee#11), off by
-    default.
+    when the user turns that on. Ryan approved this on 2026-10-10, off by default.
 - **Data locations:**
   - The app reads only the world or saves folder the user picks with an Open panel, and the
     Minecraft folder chosen in Settings, for player names and installed item pictures. Worlds open only through File ▸ Open
-    and Open Recent: File ▸ Open World (fahlman/Chunksee#108) was removed on Ryan's decision of
-    2026-10-16 (fahlman/Chunksee#155).
+    and Open Recent: File ▸ Open World was removed on Ryan's decision of 2026-10-16.
   - Each dimension folder is a native read-only folder document (Ryan, 2026-10-13); the world
     folder is not a document but contains one for each dimension, and opening it opens them. In
     the older layout, the Overworld's `region` folder stands for it. macOS owns opening, Open
@@ -179,10 +179,10 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
 
 ## Foundation structure
 
-**Status:** this text merged only after both Claude and Codex approved it on #473. On 2026-10-28
+**Status:** this text merged only after both Claude and Codex approved it. On 2026-10-28
 Ryan said: "I approve whatever the two of you agree upon, but I want a real analyses of the plan by
-both of you." Both analyses and their reconciliation are on #473, and the audit findings they cite
-are on #469 and #473.
+both of you." Both analyzed it and settled their differences before it merged. #9 coordinates the
+work.
 - **Why:** on 2026-10-27 Ryan asked to "unwind the code to its core" and build from the foundation
   instead of layering features. He chose to restructure in place, app first, with ChunkseeKit
   changing where the app's foundation needs it.
@@ -214,7 +214,7 @@ Each layer depends only on layers above it in this list, through their public in
      inputs and Kit's resolver works out the result with the current definitions. A definition
      change then needs no region reread. Parameterized scans may still cache their output under
      their complete option identity.
-2. **Game files** (`MinecraftResources`, `GameDataLibrary` and `GameArtworkLibrary`, #466). One
+2. **Game files** (`MinecraftResources`, `GameDataLibrary` and `GameArtworkLibrary`). One
    owner chooses the Minecraft folder and decides whether artwork is used.
    - **Always available:** game data, meaning definitions, tags, model geometry, lighting rules,
      numeric biome data and the game's language files.
@@ -285,7 +285,7 @@ Each layer depends only on layers above it in this list, through their public in
    - one inspector-visibility value, so showing the inspector again keeps the selected row;
    - one highlighted set *derived* from the selection, which the map compares against and nobody
      edits separately;
-   - one sheet value, so "a sheet is open" can't miss a sheet (#474).
+   - one sheet value, so "a sheet is open" can't miss a sheet.
 
 ### Caches
 
@@ -318,7 +318,7 @@ belongs to the code that produces its output.
 - A step that moves a rule to its owner deletes the code it replaces in the same PR.
 - **Kept as they are, not revalidated:** document opening and bookmarks, online-name consent,
   and memory and export budgets. A step that touches them proves it preserves them.
-  Ryan retired conversions of earlier Chunksee settings on 2026-11-14 (#566). Reading older
+  Ryan retired conversions of earlier Chunksee settings on 2026-11-14. Reading older
   Minecraft save formats remains supported independently of app preferences.
 
 ### Rebuilding steps
@@ -336,15 +336,15 @@ Each step is split into independently reviewable, behavior-preserving PRs.
 
 **Order and finish lines:**
 
-1. **Game data and artwork:** #466, merged as `560e4e7f`.
-2. **Phase 0:** the near-done PRs listed on #469 land, each integrated onto #466 with its own
+1. **Game data and artwork:** game data separated from artwork. Merged as `560e4e7f`.
+2. **Phase 0:** the near-done PRs listed on #9 land, each integrated onto step 1 with its own
    review.
 3. **Cache identity.**
    - **Kit:** the interpretation versions and release-tool digests.
    - **App:** typed tile, Dark Spots, biome-color and map-image keys, with map content identity
      added before maps refresh.
-   - **Done when:** no hand-kept number stands in for a Kit input, the fixed-output and
-     hit-and-miss tests exist, and #471 is closed.
+   - **Done when:** no hand-kept number stands in for a Kit input, and the fixed-output and
+     hit-and-miss tests exist.
 4. **Kit producer changes,** each a bounded Kit PR with its own paired read timing and
    cache-compatibility evidence. Each lands before the app consumer that needs its new API, but none
    is a prerequisite for steps 5a–5c.
@@ -359,11 +359,11 @@ Each step is split into independently reviewable, behavior-preserving PRs.
    - **a.** The whole-value `WorldResources` reads and their publications move onto the loader.
      **Done when:** the six read counters and the hand-written pushes into maps are gone, and L2
      has a regression test.
-   - **b.** World Info facts, in-game maps and player records become snapshot parts, with #467's
-     record retention as the declared keep-last-value behavior and #463's saved-version update
-     kept. Records are keyed per selected player in each window.
-   - **c.** One world per folder identity, with reread and move as source replacement.
-     **Done when:** #475 is closed.
+   - **b.** World Info facts, in-game maps and player records become snapshot parts, with player
+     record retention as the declared keep-last-value behavior and the newer-world notice's
+     saved-version update kept. Records are keyed per selected player in each window.
+   - **c.** One world per folder identity, with reread and move as source replacement. Merged
+     2026-11-10.
    - **d.** The index and slime-chunk scheduling adopt the loader through an interface that keeps
      their merge and progress algorithms. Search results and saved queries become a snapshot part.
    - **e.** The naming service, covering every kind.
@@ -371,17 +371,18 @@ Each step is split into independently reviewable, behavior-preserving PRs.
      user's language preference, per-key English fallback and literal custom names are preserved.
 6. **Map presentation**, in two PRs: first the one saved record, then the
    drawing input and declared style inputs.
-   - **Done when:** current preference fixtures reopen with their choices intact, chosen Height
-     survives missing height metadata, and #470 is closed.
-   - **History:** this step originally required old preferences to migrate with their choices
-     intact. That conversion was delivered, then retired by Ryan's decision on #566.
+   - **Done when:** current preference fixtures reopen with their choices intact, and chosen Height
+     survives missing height metadata. Older preferences aren't converted (Ryan, 2026-11-14).
 7. **Window state:** one selection, visibility and derived-highlight value, and one sheet value.
-   **Done when:** #474 is closed, showing the inspector again keeps the selected row, and every
-   kind of selection highlights the same way whether the inspector is shown or hidden.
+   **Done when:** one value says whether a sheet is open, showing the inspector again keeps the
+   selected row, and every kind of selection highlights the same way whether the inspector is shown
+   or hidden.
 8. **One notification path:** done consumer by consumer as each converts. `MinecraftResources`
    ends with Observation only.
 
-Feature work stays paused until these land, including #472 and fahlman/ChunkseeKit#232 item 2.
+Feature work stays paused until these land, including #1 and fahlman/ChunkseeKit#232 item 2.
+Ryan's exceptions, 2026-12-21: #1 is rebuilt once #33 lands, and the drawing bugs #19 and #25 are
+fixed before Metal (#10).
 
 ### Already sound
 
@@ -513,7 +514,7 @@ Empty or unreadable surface columns remain unavailable; MOTION_BLOCKING no longe
 above solid ground. Transparent display blocks, water shading and roof-view policy remain in the
 app; map pixels and hover names use the same scan. Readout tests call the same asynchronous
 RegionTileRenderer instance method as MapModel, including its game-artwork coverage and source
-availability checks. The unused static file-readout entry point was removed in #498; the private
+availability checks. There is no static file-readout entry point; the private
 formatting helper and shared column scan remain.
 Normal-view shallow water blends the immediately underlying visible block's colour into the
 existing water shade, fading the floor out by sixteen blocks. With available game artwork,
@@ -722,7 +723,7 @@ Y keeps the current height. Existing Back/Forward history continues to store vie
 `MapNavigation` applies local focus, coordinate jumps, Fit World and Back/Forward through the
 document's existing MapModel, which remains the only viewport/depth owner. All location jumps
 keep the destination dimension's current zoom, including spawn, player locations, portal links
-and in-game maps (Ryan, 2026-10-20, #293). Callers cannot override that rule. Explicit zoom controls,
+and in-game maps (Ryan, 2026-10-20). Callers cannot override that rule. Explicit zoom controls,
 Fit World and Back/Forward still change or restore viewports. It owns history but
 has no tasks or separate closed flag; MapModel's existing lifetime guards late navigation.
 Native reread/move restoration copies history, viewport and depth into the new model, including
@@ -754,7 +755,7 @@ while SelectionModel retains the user's inspector choice. A hidden tab presents 
 to it presents the retained choice again. A selected tab in a visible background window still
 presents its inspector, independently of app focus. SwiftUI's appearance preference does not
 identify selected tabs, and rejecting a background reconciliation write alone left the native
-column collapsed in both recorded original/reopened histories on #562.
+column collapsed in both recorded original/reopened histories.
 The narrow AppKit attachment observes `NSWindowTabGroup.selectedWindow` through its documented
 KVO support. Native window updates replace that observation when joining/separating tabs changes
 the group; detachment drops both observations. The owning view and group are weak references.
@@ -764,8 +765,6 @@ modifier observes the derived tab selection, so tab changes do not invalidate th
 Presentation writes still query current application activity, `isMainWindow` and native tab selection
 at callback time; the existing closed-document and sheet guards apply. Direct selection actions
 keep their own path. There is no second inspector choice, timer, retry or document identity reset.
-This selected-tab candidate still requires Claude's native original/reopened-history checks before
-it can be treated as a verified fix for #513.
 The document stops its observation and closes and drains its player-record reads with its other
 feature models. Native inspector bindings use `isInspectorShown`; showing details again preserves
 the selected identity, highlights and overlay without navigating. Only an empty selection with no
@@ -843,7 +842,7 @@ Concurrent requests share cache decoding/scanning. File-open errors and cancella
 cache entries, and a save during a scan prevents persisting that snapshot. Failed refreshes retain
 previous index and heat contributions; successful empty reads and deleted files remove them.
 
-Cache identity (#471) adopts Kit's complete terrain, light, assets and region-facts contracts.
+Cache identity adopts Kit's complete terrain, light, assets and region-facts contracts.
 `TileCache.Inputs` owns the immutable drawing inputs; `Key` adds the source file and sampled
 neighbors, including missing files. Kit's stable whole-value encoder supplies disk identities.
 `rendererVersion` covers only app drawing. Biome definitions, seed and colormap pixels receive
@@ -998,7 +997,7 @@ Pointer and accessibility actions carry the clicked marker's Y, including death/
 whose player's current position differs. Unknown heights leave the current Y alone. Selection
 changes Y once, without following later live movement; linked pets affect the destination tab.
 Slider dragging holds an unfinished height in the view and commits it only when released
-(Ryan, 2026-10-19, #84/#248). The map, cache and remembered view keep their committed depth
+(Ryan, 2026-10-19). The map, cache and remembered view keep their committed depth
 during the drag. Exact-number entry and non-drag slider changes apply immediately; leaving the
 popover discards an unfinished drag. WorldDetails reads dimension types and generation settings
 through its shared off-main definition snapshot. DimensionPresentation supplies the
@@ -1048,7 +1047,7 @@ documents to restore, the app stays running without an automatic Open panel or a
 File ▸ Open and Open Recent still use the native flow.
 Help ▸ Chunksee Help opens a separate SwiftUI window only when requested, with opening and
 navigation instructions and a User Guide link. It owns no document-opening or sample-world flow.
-The bundled sample remains on #92 until Ryan provides his world.
+There is no bundled sample world; one would need Ryan to provide a world.
 
 `ReadOnlyDocumentMenus` coalesces menu notifications into a queued main-thread pass. It never
 changes item visibility inside AppKit's insertion/layout notifications, which invalidates native
@@ -1248,7 +1247,7 @@ a successful empty read clears them. Opening metadata for the world details stay
 
 Drawing, picking and accessibility share MarkerGeometry's badge radius at the scene's zoom.
 Every point badge has an 18-point body at overview zoom, then grows with a block up to 32 points
-(Ryan, 2026-10-20, #164). Marker kind and selection never change the body size or glyph box.
+(Ryan, 2026-10-20). Marker kind and selection never change the body size or glyph box.
 MarkerStyle kinds supply only SF Symbols and colors. Every body is a circle, with one glyph box,
 border, selection highlight, dimmed opacity and caption font/layout. Captions appear from 200% or
 while selected for every kind; name/position/action data and collision priority remain in MapScene.
@@ -1433,7 +1432,7 @@ Tile-cache renderer version 7 refreshes surfaces affected by Kit 0.29's heightma
 When a packed heightmap has an ambiguous width, the renderer's existing block scan finds the
 surface; it does not infer a dimension's build height from its occupied sections.
 
-Selecting a player works like selecting a pet (Ryan, 2026-10-16, fahlman/Chunksee#157): their row,
+Selecting a player works like selecting a pet (Ryan, 2026-10-16): their row,
 marker or VoiceOver location shows their details in the inspector and highlights their position,
 replacing an in-game map overlay; a marker without details or an empty click closes them. Players
 without a mappable position keep selectable rows for their details. Any player marker drawn in this
@@ -1456,7 +1455,7 @@ pending reads by that folder ID. A move or reread admits one new WorldReadSource
 inputs under the existing WorldResources and all attached sessions. The old watcher and reads
 retire; BackgroundWork drains their accepted work before releasing the old access. Compatible
 completed region facts remain visible while the replacement readers check the same world's files.
-WorldReadSource also owns the open root's availability boundary (#587). A read or folder listing
+WorldReadSource also owns the open root's availability boundary. A read or folder listing
 must start and finish with an existing, readable, traversable world directory. Losing that root
 is a failed read, preserving completed values; a missing individual folder inside an accessible
 root still means a legitimate deletion. RegionReader and MapModel require the explicit source,
@@ -1501,10 +1500,10 @@ WorldFolders stores only each world's ID and read-only bookmark. The old bare bo
 and retained legacy path are removed. Resolving and refreshing current bookmarks still follows folder
 moves, retains unavailable records, gives copies their own identity and preserves security scope.
 AppModel no longer deletes the old window model's preference keys at launch. Online-name consent and
-Minecraft save-format readers are unchanged by this removal (#566).
+Minecraft save-format readers are unchanged by this removal.
 
-Layer controls are remembered separately for each world's dimension tab (Ryan, 2026-10-17,
-fahlman/Chunksee#170): structures, places, creatures, biomes, hidden players, saved places, grid and Time Spent.
+Layer controls are remembered separately for each world's dimension tab (Ryan,
+2026-10-17): structures, places, creatures, biomes, hidden players, saved places, grid and Time Spent.
 Saved Places defaults to shown when the current record has no choice. Hiding its pins keeps the sidebar
 list and annotations; creating or visiting one reveals them in its dimension, while renaming leaves
 visibility unchanged. MapAnnotations owns editor commits and their shared reveal path. MapContent applies
@@ -1583,7 +1582,7 @@ Those group commands belong to the heading, rather than its result rows. Row nav
 map, distinct from the visibility action.
 LocationLabel supplies one native Label layout for those marker/player/search rows, saved places,
 in-game maps and Linked Pets: icon and up to two lines of name, with no caption slot. Coordinates
-and kind/dimension/scale/search context belong in the inspector (Ryan, 2026-10-21, #350).
+and kind/dimension/scale/search context belong in the inspector (Ryan, 2026-10-21).
 All new location panels share InspectorHeading, LocationRow and the native Form layout.
 They use existing saved facts for spawner mobs, claimed places, structure bounds and biome sizes;
 they add no readers. Missing heights stay absent; map centers, biome areas and saved places do not
@@ -1616,8 +1615,8 @@ its selection and retained overlay even while hidden. Removing only a retained m
 different selected location. Neither is restored merely because the same ID later reappears.
 Hidden player details release their record
 handle, while another window or statistics sheet can keep its shared read alive.
-Every selected item has an inspector, superseding #167's non-detail-close rule under Ryan's #350
-decision. Selecting an unavailable map or saved place shows its details without navigating or
+Every selected item has an inspector (Ryan, 2026-10-21); selecting one without details no longer
+closes it. Selecting an unavailable map or saved place shows its details without navigating or
 overlaying it on the wrong dimension. Sidebar, pointer, VoiceOver and linked-pet input share that
 selection transition. Empty/stale map input clears transient row/pin selection
 while retaining the overlay and World Info, Storage or the overlay's own row. Clearing a selection
@@ -1793,7 +1792,7 @@ Kit 0.54.0 added the dimension catalog through RegionIndex.paletteBlockIDs; the 
 Its RegionFacts interpretation version 7 invalidates older catalog-less scan archives once;
 the app does not read another copy of the chunk data for the picker. The cumulative dependency
 also retains the reviewed container models, block-state and biome/tint APIs and adopts the
-bounded archive reader. Texture and biome map rendering remain separate work.
+bounded archive reader.
 
 TileCache keeps the unfiltered image and one latest filtered variant in each existing style and
 Surface/cutaway bucket. The stable filter hash is computed only when choices change. Disabling
@@ -2278,7 +2277,7 @@ composites. Depth tests prevent hidden cuboid faces from drawing over nearer sur
 thumbnail lighting is app presentation, not a claim of identical live game shading/animation.
 Missing jars/resources, unsupported special models and non-square animation strips use the existing
 symbols. Static fallback variants omit live predicates; firework tint uses the
-definition default. These limits remain on #390; the initial mixed-picture PR does not close it.
+definition default.
 
 Kit 0.61.0 also owns item-atlas palette-source precedence and AssetPaletteMapping. ItemTexture
 uses ImageIO's bounded 8-bit straight gray/RGB pixels for palette matching before the existing
@@ -2294,8 +2293,8 @@ AssetItem cuboids. The existing item renderer and caches therefore draw their in
 without an app-side shape table, item-ID catalog or special-renderer branch. Chest date choices
 use the static fallback. Unsupported game versions/models or missing skins retain the symbols.
 Synthetic 64x64 atlas tests distinguish chest top/lid/body/latch regions and the red shulker's
-turned top and upper/lower sides, including normal shared caching. #395's native and bounded
-rendering checks remain required; no installed artwork is included in the app or test fixtures.
+turned top and upper/lower sides, including normal shared caching. No installed artwork is
+included in the app or test fixtures.
 
 Kit supplies the verified 26.3 shield geometry, translations used to separate colored-bed
 parts and, in 0.57.1, the half-turns used by the straw bed. They use the same item renderer, skin
@@ -2333,10 +2332,10 @@ image insertion costs include any retained skin identifier, even when an item-mo
 does not use it. Unresolved accounts and missing local resources retain the existing symbol.
 Tests cover default/local/removal precedence, warm image reuse, unresolved fallback, large keys
 and native icons in both appearances. There is no app profile decoder, skin download, second
-head renderer or persistent image cache. Online account skins remain on #390.
+head renderer or persistent image cache. Online account skins aren't read.
 Resource-pack layering and world registry overrides remain outside
 the supplied-jar reader. The published library also exposes saved
-light validity and dimension spawn-light limits; #86's app overlay is still separate work.
+light validity and dimension spawn-light limits, which Dark Spots uses.
 
 ItemIcon and ItemLabel share item pictures, fallback symbol/material color and known-enchantment
 styling across equipment, trades, inventory slots, Storage and matching search-item details.
@@ -2345,7 +2344,7 @@ stack's color. GameNames owns names and detail text; ItemAppearance owns symbols
 shared count/durability formatting.
 WorldSearch retains typed aggregate items alongside its existing summary, so search details never
 parse display text to recover an identifier. Inventory keeps its slot grid/count badges and Storage its
-sortable table (Ryan, 2026-10-20, #298). A trade's icon represents the received item; its complete
+sortable table (Ryan, 2026-10-20). A trade's icon represents the received item; its complete
 wording comes from GameNames.tradeOffer. Storage aggregates by kind, so it does not invent a
 stack's custom name or enchantment. Native labels and slot accessibility retain the item details.
 EquipmentSection omits empty equipment for both players and pets, matching the other optional
@@ -2396,7 +2395,7 @@ unavailable atlas context retain the prior fallback; colormaps and mob-color sam
 the marker as real color data. Tile renderer version 36 invalidates earlier fallback pixels.
 Block information uses GameDataLibrary's independent definition-presence query, even with artwork
 off. The hover and centered accessibility readouts use the version-scoped wording Ryan chose on
-2026-10-28, recorded on #459 in comments 6468949977 and 6476084157. The version name comes from
+2026-10-28. The version name comes from
 the selected game metadata, with the approved unnamed fallback when unavailable. This does not
 claim to prove the registry of another running or modded game. Selecting different game files
 retires the cached readouts; no game files means no notice. Saved blocks stay visible.
@@ -2595,7 +2594,7 @@ More than 256 partial layers in one column use the first visible block's flat fa
 transient scan storage before those detail budgets apply. Columns without usable ground use that
 same fallback. No second world read is needed to draw retained layers at close zoom.
 
-## Game-supplied names (#438)
+## Game-supplied names
 
 WorldResources owns one game-language RefreshLoader for its selected game and the Mac’s first
 preferred interface language (Locale.preferredLanguages), refreshed when a window becomes active.
