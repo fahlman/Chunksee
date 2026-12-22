@@ -137,6 +137,32 @@ import Testing
         await library.close()
     }
 
+    /// A waterlogged block that fills its column is both the last block of water and the floor, so
+    /// the floor's height isn't the water's surface minus its depth.
+    @Test func waterloggedFloorsSampleTheirOwnBiomeHeight() async throws {
+        let fixture = try fixture(extraFiles: ["data/minecraft/tags/fluid/water.json": ItemPictureFixture.json(["values": ["minecraft:water"]])])
+        defer { fixture.remove() }
+        let leaves: NBT = .compound(["id": .string("minecraft:oak_leaves"), "properties": .compound(["waterlogged": .string("true")])])
+        // Leaves at y 12 under two blocks of water. Foliage is yellow from y 12 up and green below.
+        let root = try world(chunks: [chunk(palette: [.string("minecraft:grass_block"), .string("minecraft:water"), leaves, .string("minecraft:air")],
+            blocks: { _, y, _ in y == 15 ? 3 : y > 12 ? 1 : y == 12 ? 2 : 0 }, biomes: { _, y, _ in y >= 12 ? 1 : 0 })])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let world = try World(contentsOf: root), library = try fixture.library()
+        let context = MapSurfaceContext(settings: nil, water: try WorldDefinitions.read(world, assets: GameAssets(contentsOf: fixture.jar)).water)
+        var renderer = RegionTileRenderer(dimension: try #require(world.dimension("overworld")), surfaceContext: context,
+                                          gameData: library.data, gameArtwork: library)
+        renderer.biomeColors = try await library.data.biomeColors(in: world, artwork: library)
+        let file = try #require(try world.dimension("overworld")?.region(x: 0, z: 0))
+        for (cutawayY, depth) in [(nil, 3), (12, 1)] as [(Int?, Int)] {
+            renderer.cutawayY = cutawayY
+            #expect(try await renderer.topBlocks(in: file, localX: 0, localZ: 0)?[0]?.waterDepth == depth)
+            // The water is green here, so any red comes from yellow leaves; y 11 would make them green.
+            let color = try await pixels(renderer).color(4, 4)
+            #expect(color[0] > 0 && color[1] > color[0] && color[2] == 0, "cutaway \(cutawayY ?? 15)")
+        }
+        await library.close()
+    }
+
     @Test func partialPlantsAndTheirGroundUseSeparateBiomeHeights() async throws {
         let white: [UInt8] = [255, 255, 255, 255], clear: [UInt8] = [0, 0, 0, 0]
         let fixture = try fixture(extraFiles: [

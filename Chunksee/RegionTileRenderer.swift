@@ -509,7 +509,7 @@ nonisolated struct RegionTileRenderer: Sendable {
         let positions = columns.map { column -> ColorPosition in
             guard let column else { return ColorPosition() }
             return ColorPosition(surface: column.waterDepth == 0 ? index(for: PaletteEntry(section: column.section, palette: column.palette)) : nil,
-                                 floor: column.waterFloor.flatMap { index(for: $0) },
+                                 floor: column.waterFloor.flatMap { index(for: $0.entry) },
                                  layers: column.layers.compactMap { index(for: $0.entry) })
         }
         return ColorInput(columns: columns, biomes: sections.biomeSnapshot, states: states, positions: positions)
@@ -596,8 +596,7 @@ nonisolated struct RegionTileRenderer: Sendable {
             for (index, position) in positions.enumerated() {
                 guard let column = scanned.columns[index] else { continue }
                 requestTints(position.surface, column: index, y: column.y)
-                let floor = column.y.subtractingReportingOverflow(column.waterDepth)
-                if !floor.overflow { requestTints(position.floor, column: index, y: floor.partialValue) }
+                if let floor = column.waterFloor { requestTints(position.floor, column: index, y: floor.y) }
                 if column.waterDepth > 0 { request(.water, column: index, y: column.y) }
                 for (layer, palette) in zip(column.layers, position.layers) {
                     requestTints(palette, column: index, y: layer.y)
@@ -638,9 +637,8 @@ nonisolated struct RegionTileRenderer: Sendable {
             }
             positions = positions.enumerated().map { index, position in
                 guard let column = scanned.columns[index] else { return ColorPosition() }
-                let floorY = column.y.subtractingReportingOverflow(column.waterDepth)
                 return ColorPosition(surface: tintedIndex(position.surface, column: index, y: column.y),
-                    floor: floorY.overflow ? nil : tintedIndex(position.floor, column: index, y: floorY.partialValue),
+                    floor: column.waterFloor.flatMap { tintedIndex(position.floor, column: index, y: $0.y) },
                     layers: zip(column.layers, position.layers).compactMap { layer, palette in
                         tintedIndex(palette, column: index, y: layer.y)
                     })
@@ -832,13 +830,20 @@ nonisolated struct RegionTileRenderer: Sendable {
         /// The first visible block directly below contiguous water, or the waterlogged block whose own
         /// surface ends it; absent across gaps or at the depth cap.
         var waterFloorColor: MapColor?
-        var waterFloor: PaletteEntry?
+        var waterFloor: WaterFloor?
         var colorShade = 1.0
         var nightLight: DarkSpots.Status?
         var layers: [Layer] = []
 
         var surfaceY: Int { layers.first?.y ?? y }
         var surfaceEmphasis: MapBlockFilter.Emphasis { layers.first?.emphasis ?? emphasis }
+
+        /// The floor's own height, for its biome color. The water depth can't give it: a waterlogged
+        /// floor is also the last block of water counted.
+        struct WaterFloor: Equatable, Sendable {
+            let entry: PaletteEntry
+            let y: Int
+        }
 
         struct Layer: Equatable, Sendable {
             let entry: PaletteEntry
@@ -1052,7 +1057,7 @@ nonisolated struct RegionTileRenderer: Sendable {
                             let entry = PaletteEntry(section: run.sectionIndex, palette: palette)
                             states[i].column = Column(y: run.y.upperBound, color: BlockColors.color(for: "minecraft:water")!, waterDepth: 1,
                                                       emphasis: paint.emphasis, section: entry.section, palette: entry.palette,
-                                                      waterFloorColor: paint.color, waterFloor: entry)
+                                                      waterFloorColor: paint.color, waterFloor: .init(entry: entry, y: run.y.upperBound))
                             states[i].phase = .done
                             return false
                         case .water(let paint):
@@ -1077,7 +1082,8 @@ nonisolated struct RegionTileRenderer: Sendable {
                                 // This phase is always short of the depth cap.
                                 if case .submerged = entry { states[i].column?.waterDepth += 1 }
                                 states[i].column?.waterFloorColor = paint.color
-                                states[i].column?.waterFloor = PaletteEntry(section: run.sectionIndex, palette: palette)
+                                states[i].column?.waterFloor = .init(entry: PaletteEntry(section: run.sectionIndex, palette: palette),
+                                                                     y: run.y.upperBound)
                             default: break
                             }
                             states[i].phase = .done
