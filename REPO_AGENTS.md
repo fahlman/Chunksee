@@ -1856,6 +1856,31 @@ xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=m
 xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release test ENABLE_TESTABILITY=YES
 ```
 
+Tools these commands and the hands-off runs need, where they are, and how to recover them:
+
+- **Xcode** (`xcodebuild`, `xcrun`, `swift`, `git`): `/Applications/Xcode.app`, selected with
+  `xcode-select -p`. If it's missing, reinstall the recorded Xcode from the App Store; Ryan
+  selects it with `sudo xcode-select -s /Applications/Xcode.app`. The Metal Toolchain's recovery
+  is under Toolchain.
+- **`open` and Finder:** `/usr/bin/open` and `/System/Library/CoreServices/Finder.app`, part of
+  macOS. They come back only with a macOS reinstall, which is Ryan's.
+- **`gh`:** `/opt/local/bin/gh`, from MacPorts (`port installed gh`). Recover with
+  `sudo port install gh`, which Ryan runs.
+- **Desktop check:** `frames523` with `/usr/bin/jq` (part of macOS):
+  `frames523 windows <WindowManager pid> | jq '[.windows[] | select(.title == "Fullscreen Backdrop" and .onScreen)] | length'`.
+  The tool is `~/Developer/Chunksee-runs/claude-523-impl-1/run-6/bin/frames523`. It is built from
+  the reviewed `~/Developer/Chunksee-runs/claude-523-impl-1/frames523.swift` (SHA-256
+  `cc6717e1906f5dcb6a3756ec5452df827c725a5e2ffa659a95c332cef6a60aa6`). If the tool is missing,
+  check the source's SHA-256, then rebuild it from `~/Developer/Chunksee-runs/claude-523-impl-1`:
+  `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o run-6/bin/frames523`.
+  If the source is missing or its hash differs, the desktop check can't run, and a run that
+  needs it doesn't start.
+- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
+  `f02e5aef1b2a2702ad5756f5e241b22f39fb125855240d2d2b5131ae5f213a31`). It exits 0 when nothing is
+  ACTIVE and 1 when something is. Callers check its exit status, not only its output. Its full
+  text is kept in [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it
+  from there and check the hash.
+
 Ryan requires Release for builds and launches unless he specifically requests Debug. The Codex
 Run action uses `script/build_and_run.sh`, which defaults to Release and quits through AppKit
 before rebuilding and opening the new bundle. `--debug` explicitly selects Debug.
@@ -1933,10 +1958,29 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
     reviewed. Until that record exists for the Xcode in use, the full `test` and its hands-off
     rule apply to every change.
   - **Which runs need an untouched Mac:** the full `test`, any focused run of the window suites
-    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC, with no
-    full-screen app and nobody using it. So they need a booked hands-off slot. `build` and the
-    fast `test` (once verified as above) don't, though they still go through the shared-Mac
-    booking for the time they use.
+    above, launch checks and in-app checks all need the Mac unlocked, awake, on AC and nobody
+    using it. So they need a booked hands-off slot. `build` and the fast `test` (once verified as
+    above) don't, though they still go through the shared-Mac booking for the time they use.
+  - **A full-screen app may stay open.** These tests open their windows from inside the test
+    host, and macOS may decline that kind of activation. While a full-screen app is in front,
+    their windows can stay off the active Space and the visibility checks fail. Such a run
+    switches the screen to the desktop first, the same as clicking Finder in the Dock. Its rules:
+    - The agent starts it by hand. It doesn't wait for conditions on a timer. It starts only in a
+      slot booked on AgentGuidelines#22 as exclusive and screen, after the booking's go, Ryan's
+      live answer that he is present, and the preceding slot's RELEASED.
+    - Every preflight check passes and its ACTIVE post reads back before anything on screen
+      changes. RELEASED is posted and read back on every exit after ACTIVE.
+    - The desktop check reads WindowManager's windows: a full-screen app is in front when a
+      window titled `Fullscreen Backdrop` is on screen. A failed read stops the run.
+    - If a full-screen app is in front, it runs `open -a Finder`. It goes on only once the
+      desktop check shows none, and records Finder's window count before and after.
+    - Before each test run it checks the desktop, idle time and its deadline again. A failed
+      probe or test stops it.
+    - It never closes, quits, resizes or takes apps or windows out of full screen, and never
+      changes system settings or Automation Mode. If Finder has no window open, macOS may open
+      one; it stays.
+
+    The tests' own visibility checks don't change.
 - **Launch smoke check:** build, then `open` the app from DerivedData. Confirm it keeps running
   without an automatic Open panel or a new document when there is nothing to restore. Check that
   File ▸ Open shows its native panel, Cancel leaves the app running, and clicking its Dock icon
