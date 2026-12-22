@@ -401,11 +401,12 @@ final class MapModel {
             shadowsNeedUpdate = true
         }
         if wantsFullResolution {
-            invalidateDetail(in: [region], keepingImages: false)
+            invalidateDetail(in: [region], keepingImages: wasStale)
             tiles[region] = CachedMapImage(key: tile.key, picture: tile.full)
             if viewport.scale >= MapDetailRenderer.minimumScale, visibleRegions.contains(region), gameArtwork != nil, style.inputs.detail {
                 detailSurfaces[region] = tile.detail.map { .init(key: tile.key.surface, surface: $0) }
             }
+            if wasStale { keepOnlyRedrawnDetail(in: region) }
         } else if wasStale {
             tiles[region] = nil   // drawn from the old file; zooming in will draw it again
             invalidateDetail(in: [region], keepingImages: false)
@@ -417,6 +418,15 @@ final class MapModel {
             previews[region] = nil
         }
         if let lastView { requestDetail(visibleIn: lastView.size) }
+    }
+
+    /// After a save, a close-up picture stays until its replacement is drawn, like the tile under
+    /// it. One that will not be drawn again now must not outlive the terrain it shows.
+    private func keepOnlyRedrawnDetail(in region: RegionPosition) {
+        let redrawn = detailSurfaces[region].flatMap { entry in
+            lastView.map { MapDetailRenderer.visibleChunks(in: entry.surface, region: region, viewport: viewport, size: $0.size) }
+        } ?? []
+        detailImages = detailImages.filter { $0.key.region != region || redrawn.contains($0.key) }
     }
 
     private func evictFullTiles() {

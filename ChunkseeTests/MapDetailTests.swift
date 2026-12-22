@@ -154,6 +154,39 @@ import Testing
         #expect(map.detailImages.isEmpty && !map.isLoading)
     }
 
+    @Test(.timeLimit(.minutes(1))) func aSavedRegionKeepsItsCloseUpPictureUntilTheNewOneIsDrawn() async throws {
+        let fixture = try fixture()
+        defer { fixture.remove() }
+        let root = try world(twoChunks: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dimension = try #require(try World(contentsOf: root).dimension("overworld"))
+        let assets = try fixture.library(), gate = AsyncReadGate<MapTileImage?>()
+        let gameResources = TestGameResources()
+        let map = MapModel(definitions: { .unknown }, gameResources: { gameResources.value }, savedLighting: { nil }, nightLighting: { nil }, work: BackgroundWork(), world: .init(try World(contentsOf: root)), dimension: dimension, center: CGPoint(x: -16, y: -8),
+                          renderDetail: { chunk, _, _, _, _ in await gate.read("\(chunk.x),\(chunk.z)") })
+        defer { map.close() }
+        gameResources.value = MapGameResources(colorsReady: true, data: assets.data, artwork: assets, biomeColors: nil)
+        let near = ChunkPosition(x: -1, z: -1), far = ChunkPosition(x: -2, z: -1), size = CGSize(width: 64, height: 64)
+        let old = MapTileImage(try #require(CGImage.rgba([255, 0, 0, 255], width: 1, height: 1)))
+        let new = MapTileImage(try #require(CGImage.rgba([0, 255, 0, 255], width: 1, height: 1)))
+        map.viewport.scale = 8
+        map.requestTiles(visibleIn: size)
+        for chunk in ["-2,-1", "-1,-1"] {
+            await gate.waitForRequest(chunk)
+            await gate.finish(chunk, with: old)
+        }
+        await map.waitUntilIdle()
+        #expect(map.detailImages[near]?.picture === old && map.detailImages[far]?.picture === old)
+        // Only the near chunk stays in view, so only its picture is drawn again.
+        map.viewport.center.x = -8
+        map.regionsChanged([.init(x: -1, z: -1)])
+        await gate.waitForRequest("-1,-1", count: 2)
+        #expect(map.detailImages[near]?.picture === old && map.detailImages[far] == nil)
+        await gate.finish("-1,-1", with: new)
+        await map.waitUntilIdle()
+        #expect(map.detailImages[near]?.picture === new)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aRetiredSourceCannotReplaceNewDetail() async throws {
         let fixture = try fixture()
         defer { fixture.remove() }

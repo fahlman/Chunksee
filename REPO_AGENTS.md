@@ -2450,7 +2450,9 @@ retained only for visible close-up regions; zooming out releases them and their 
 MapModel's existing BackgroundWork owner tracks one sidecar load and one close-up chunk job at a time, keeping work
 still needed during panning and rejecting results after source/style/depth/filter/region changes
 or close. Only visible chunks are requested above the 800% threshold; completed chunk pictures
-have a 256-entry (about 65 MiB with normals) budget, retaining visible chunks in larger windows. GameArtworkLibrary
+have a 256-entry (about 65 MiB with normals) budget, retaining visible chunks in larger windows. When a save
+redraws a region, each close-up picture still in view stays until its own replacement is drawn;
+the others are dropped with the old tile. GameArtworkLibrary
 reuses selected-model pictures by state, tint and chosen model/transform, rather than by world
 position, in a shared 16 MiB cache. It uses the same decoded textures and clears pictures on source
 retirement. MapDetailRenderer applies the same MapRelief column calculation and filter shading;
