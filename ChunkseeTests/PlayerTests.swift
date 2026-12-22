@@ -4,6 +4,7 @@ import ChunkseeKit
 import ChunkseeKitTestSupport
 import Observation
 import SwiftUI
+import Synchronization
 import Testing
 @testable import ChunkseeTestHost
 
@@ -172,15 +173,21 @@ import Testing
     }
 
     /// Waits for the retry's own work, which no caller holds.
-    func waitForOnlineNames(_ count: Int, in names: PlayerNames) async {
+    func waitForOnlineNames(_ count: Int, in names: PlayerNames) async throws {
         while names.online.count < count {
             let (changes, changed) = AsyncStream.makeStream(of: Void.self)
             _ = withObservationTracking { names.online } onChange: { changed.yield(()) }
-            for await _ in changes { break }
+            var hasChanged = false
+            for await _ in changes {
+                hasChanged = true
+                break
+            }
+            try Task.checkCancellation()   // the time limit cancels the test, which ends the stream
+            try #require(hasChanged, "The stream ended before every name arrived")
         }
     }
 
-    @Test(.timeLimit(.minutes(1))) func aRateLimitStopsTheBatchAndEveryPlayerIsAskedAboutAgain() async {
+    @Test(.timeLimit(.minutes(1))) func aRateLimitStopsTheBatchAndEveryPlayerIsAskedAboutAgain() async throws {
         let fake = FakeMojang(), pauses = AsyncReadGate<Void>()
         fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 429)
         fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
@@ -195,12 +202,92 @@ import Testing
         await pauses.waitForRequest(pause)
         fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
         await pauses.finish(pause, with: ())
-        await waitForOnlineNames(2, in: names)
+        try await waitForOnlineNames(2, in: names)
         #expect(names.name(for: friend) == "Friend" && names.name(for: you) == "You")
         #expect(fake.requests.count == 3)
     }
 
-    @Test(.timeLimit(.minutes(1))) func aServerErrorForOnePlayerIsRetriedWithoutHoldingUpTheOthers() async {
+    @Test(.timeLimit(.minutes(1))) func aRateLimitHoldsBackEveryDocument() async throws {
+        let other = try #require(UUID(uuidString: "11C0E607-2120-4B62-A7E5-938F830B3CE7"))
+        let fake = FakeMojang(), friendAnswers = AsyncReadGate<(Data, Int)>(), pauses = AsyncReadGate<Void>()
+        fake.answers["11c0e60721204b62a7e5938f830b3ce7"] = (#"{"name":"Other"}"#, 200)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
+        let recorded = fake.profiles, friendURL = MojangProfiles.profileURL(for: friend)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: MojangProfiles(fetch: { url in
+            let answer = try await recorded.fetch(url)
+            guard url == friendURL else { return answer }
+            return await friendAnswers.read("friend")
+        }))
+        names.waitBeforeRetry = { await pauses.read("\($0)") }
+        names.looksUpOnline = true
+        let first = Task { await names.lookUp([friend, you]) }
+        await friendAnswers.waitForRequest("friend")
+        let second = Task.immediate { await names.lookUp([other, you]) }   // while the first request is still out
+        await friendAnswers.finish("friend", with: (Data(), 429))
+        await first.value
+        await second.value
+        await names.lookUp([other])   // a third document opens during the pause
+        #expect(fake.requests == [friendURL])
+
+        let pause = "\(PlayerNames.retryDelays[0])"
+        await pauses.waitForRequest(pause)
+        await pauses.finish(pause, with: ())
+        await friendAnswers.waitForRequest("friend", count: 2)
+        await friendAnswers.finish("friend", with: (Data(#"{"name":"Friend"}"#.utf8), 200))
+        try await waitForOnlineNames(3, in: names)
+        #expect(fake.requests.count == 4)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aRateLimitGetsItsOwnPauseWhenARetryIsAlreadyWaiting() async throws {
+        let fake = FakeMojang(), pauses = AsyncReadGate<Void>(), started = Mutex(0)
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 503)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = ("", 429)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: fake.profiles)
+        names.waitBeforeRetry = { _ in
+            let number = started.withLock { $0 += 1; return $0 }
+            await pauses.read("\(number)")
+        }
+        names.looksUpOnline = true
+        await names.lookUp([friend])
+        await pauses.waitForRequest("1")
+        await names.lookUp([you])
+        await pauses.waitForCancellation("1")
+        await pauses.waitForRequest("2")
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
+        await pauses.finish("1", with: ())
+        await pauses.finish("2", with: ())
+        try await waitForOnlineNames(2, in: names)
+        #expect(fake.requests.count == 4)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPlayerWhoseRetriesRanOutWaitsUntilRequestedAgain() async {
+        let fake = FakeMojang(), pauses = Mutex<[Duration]>([])
+        fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 503)
+        fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
+        let names = PlayerNames(defaults: freshDefaults(), mojang: fake.profiles)
+        names.waitBeforeRetry = { delay in pauses.withLock { $0.append(delay) } }
+        names.looksUpOnline = true
+        await names.lookUp([friend])
+        await names.waitForOnlineWork()
+        #expect(pauses.withLock { $0 } == PlayerNames.retryDelays)
+        #expect(fake.requests.count == 4)   // the first request and one after each pause
+
+        for unrelated in [[], [you]] {   // a world without players, then one with somebody else
+            await names.lookUp(unrelated)
+            await names.waitForOnlineWork()
+        }
+        #expect(names.name(for: you) == "You")
+        #expect(pauses.withLock { $0 } == PlayerNames.retryDelays)
+        #expect(fake.requests.count == 5)
+
+        await names.lookUp([friend])
+        await names.waitForOnlineWork()
+        #expect(pauses.withLock { $0 } == PlayerNames.retryDelays + PlayerNames.retryDelays)
+        #expect(fake.requests.count == 9)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aServerErrorForOnePlayerIsRetriedWithoutHoldingUpTheOthers() async throws {
         let fake = FakeMojang(), pauses = AsyncReadGate<Void>()
         fake.answers["06d119dabc79410f8f7b062ce442a86d"] = ("", 500)
         fake.answers["52dfb519de9c47e6bc6cbb053cc423e7"] = (#"{"name":"You"}"#, 200)
@@ -218,7 +305,7 @@ import Testing
         await pauses.waitForRequest(last)
         fake.answers["06d119dabc79410f8f7b062ce442a86d"] = (#"{"name":"Friend"}"#, 200)
         await pauses.finish(last, with: ())
-        await waitForOnlineNames(2, in: names)
+        try await waitForOnlineNames(2, in: names)
         #expect(names.name(for: friend) == "Friend")
         #expect(fake.requests == [friend, you, friend, friend, friend].map(MojangProfiles.profileURL))
     }

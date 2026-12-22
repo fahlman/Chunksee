@@ -14,10 +14,6 @@ nonisolated struct MojangProfiles: Sendable {
         case unexpectedStatus(Int)
     }
 
-    /// No network or a rate limit, so asking about the next player now would fail the same way.
-    static func affectsEveryPlayer(_ error: any Error) -> Bool {
-        error is URLError || error as? LookupError == .unexpectedStatus(429)
-    }
 
     static func profileURL(for uuid: UUID) -> URL {
         let hex = uuid.uuidString.lowercased().replacingOccurrences(of: "-", with: "")
@@ -71,13 +67,18 @@ final class PlayerNames {
     private let onlineWork: BackgroundWork.Scope
     @ObservationIgnored private var localGeneration = UUID()
     @ObservationIgnored private var localTask: Task<Void, Never>?
-    @ObservationIgnored private var onlineGeneration = UUID()
-    /// Players being asked about, or already answered: a name, or no such profile.
-    @ObservationIgnored private var attempted: Set<UUID> = []
-    /// Players whose request failed, asked about again together after a pause.
+    /// Players to ask about, in order. One task sends every document's requests, one at a time, so a
+    /// rate limit or a lost connection stops them all.
+    @ObservationIgnored private var queue: [UUID] = []
+    @ObservationIgnored private var sender: Task<Void, Never>?
+    /// Players Mojang has no profile for.
+    @ObservationIgnored private var withoutProfile: Set<UUID> = []
+    /// Players whose request failed or was held back, asked about again together after the pause.
     @ObservationIgnored private var unanswered: Set<UUID> = []
-    @ObservationIgnored private var retries = 0
-    @ObservationIgnored private var isRetryScheduled = false
+    /// Pauses each unanswered player has waited through since a document last requested that player.
+    @ObservationIgnored private var retries: [UUID: Int] = [:]
+    /// Nothing at all is sent during a rate limit's pause.
+    @ObservationIgnored private var pause: (task: Task<Void, Never>, isRateLimit: Bool)?
     static let retryDelays: [Duration] = [.seconds(60), .seconds(300), .seconds(900)]
     @ObservationIgnored var waitBeforeRetry: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
@@ -165,77 +166,97 @@ final class PlayerNames {
     }
 
     /// Asks once per permission session for each player Mojang answers about. A failed request is no
-    /// answer: that player is asked about again after a pause, or when another request arrives.
+    /// answer: that player is asked about again after a pause, or when a document requests that player
+    /// again, which also renews the player's retries. During a rate limit, new requests wait too.
     func lookUp(_ uuids: [UUID]) async {
-        retries = 0
-        await ask(about: uuids)
+        guard looksUpOnline, !Task.isCancelled else { return }
+        var queued = Set(queue)
+        for uuid in uuids where name(for: uuid) == nil && !withoutProfile.contains(uuid) {
+            retries[uuid] = 0
+            unanswered.remove(uuid)
+            if queued.insert(uuid).inserted { queue.append(uuid) }
+        }
+        sendRequests()
+        // The names must still arrive if this caller closes, since another document may be waiting
+        // for them. Permission and source changes cancel through the owner.
+        await sender?.value
     }
 
-    /// Each batch checks permission before sending the next request and before saving its answer,
-    /// including after Clear Names.
-    private func ask(about uuids: [UUID]) async {
-        guard looksUpOnline, !Task.isCancelled else { return }
-        let generation = onlineGeneration, mojang = mojang
-        guard let task = onlineWork.start(priority: nil, operation: { [weak self] in
-            for (index, uuid) in uuids.enumerated() {
-                guard !Task.isCancelled, let self, self.looksUpOnline, self.onlineGeneration == generation else { return }
-                guard self.name(for: uuid) == nil, self.attempted.insert(uuid).inserted else { continue }
+    /// Turning lookups off or clearing the names cancels this task, so its answer isn't saved.
+    private func sendRequests() {
+        guard sender == nil, pause?.isRateLimit != true, !queue.isEmpty else { return }
+        let mojang = mojang
+        sender = onlineWork.start(priority: nil) { [weak self] in
+            while !Task.isCancelled, let self, let uuid = self.queue.first {
+                guard self.name(for: uuid) == nil else {   // found in the local caches meanwhile
+                    self.queue.removeFirst()
+                    self.retries[uuid] = nil
+                    continue
+                }
                 let answer: Result<String?, any Error>
                 do { answer = .success(try await mojang.name(for: uuid)) } catch { answer = .failure(error) }
-                guard self.onlineGeneration == generation else { return }
-                guard !Task.isCancelled, self.looksUpOnline else {
-                    self.attempted.remove(uuid)
-                    return
-                }
-                switch answer {
-                case .success(let found):
-                    self.unanswered.remove(uuid)
-                    guard let found else { continue }
-                    self.online[uuid] = found
-                    self.defaults.set(Dictionary(uniqueKeysWithValues: self.online.map { ($0.key.uuidString, $0.value) }),
-                                      forKey: Keys.online)
-                case .failure(let error):
-                    self.attempted.remove(uuid)
-                    guard MojangProfiles.affectsEveryPlayer(error) else {
-                        self.unanswered.insert(uuid)
-                        continue
-                    }
-                    self.unanswered.formUnion(uuids[index...])
-                    self.retryUnanswered()
-                    return
-                }
+                guard !Task.isCancelled else { return }
+                self.receive(answer)
             }
-            self?.retryUnanswered()
-        }) else { return }
-        // Another document may already have skipped this UUID as attempted. Its name must still
-        // arrive if this caller closes; permission/source changes cancel through the owner.
-        await task.value
-    }
-
-    /// One shared pause at a time, however many documents asked. The pauses lengthen and then stop,
-    /// so an offline Mac isn't asked for ever.
-    private func retryUnanswered() {
-        guard !unanswered.isEmpty, !isRetryScheduled, retries < Self.retryDelays.count else { return }
-        let delay = Self.retryDelays[retries], generation = onlineGeneration, wait = waitBeforeRetry
-        retries += 1
-        isRetryScheduled = true
-        onlineWork.start(priority: nil) { [weak self] in
-            try? await wait(delay)
-            guard !Task.isCancelled, let self, self.onlineGeneration == generation else { return }
-            self.isRetryScheduled = false
-            let players = self.unanswered.sorted { $0.uuidString < $1.uuidString }
-            self.unanswered = []
-            await self.ask(about: players)
+            guard !Task.isCancelled else { return }
+            self?.sender = nil
         }
     }
 
+    /// Takes the answer about the first player in the queue.
+    private func receive(_ answer: Result<String?, any Error>) {
+        switch answer {
+        case .success(let found):
+            let uuid = queue.removeFirst()
+            retries[uuid] = nil
+            guard let found else {
+                withoutProfile.insert(uuid)
+                return
+            }
+            online[uuid] = found
+            defaults.set(Dictionary(uniqueKeysWithValues: online.map { ($0.key.uuidString, $0.value) }), forKey: Keys.online)
+        case .failure(let error):
+            let isRateLimit = error as? MojangProfiles.LookupError == .unexpectedStatus(429)
+            // Without a connection or under a rate limit, asking about the rest now would fail the same way.
+            let failed = isRateLimit || error is URLError ? queue : Array(queue.prefix(1))
+            queue.removeFirst(failed.count)
+            for uuid in failed {
+                if retries[uuid, default: 0] < Self.retryDelays.count { unanswered.insert(uuid) } else { retries[uuid] = nil }
+            }
+            if isRateLimit || !unanswered.isEmpty { startPause(isRateLimit: isRateLimit) }
+        }
+    }
+
+    /// One shared pause at a time, however many documents asked, as long as the player with the most
+    /// retries left needs. A rate limit always gets a full pause. A player's retries run out, so an
+    /// offline Mac isn't asked for ever.
+    private func startPause(isRateLimit: Bool) {
+        guard pause == nil || isRateLimit else { return }
+        pause?.task.cancel()
+        let delay = Self.retryDelays[unanswered.compactMap { retries[$0] }.min() ?? 0], wait = waitBeforeRetry
+        let task = onlineWork.start(priority: nil) { [weak self] in
+            try? await wait(delay)
+            guard !Task.isCancelled, let self else { return }
+            self.pause = nil
+            for uuid in self.unanswered { self.retries[uuid, default: 0] += 1 }
+            self.queue += self.unanswered.sorted { $0.uuidString < $1.uuidString }
+            self.unanswered = []
+            self.sendRequests()
+        }
+        pause = task.map { (task: $0, isRateLimit: isRateLimit) }
+    }
+
+    /// Waits for the requests and pauses no caller holds, including ones they start.
+    func waitForOnlineWork() async { await onlineWork.waitUntilFinished() }
+
     private func cancelOnline() {
-        onlineGeneration = UUID()
         onlineWork.cancel()
-        attempted = []
+        sender = nil
+        pause = nil
+        queue = []
+        withoutProfile = []
         unanswered = []
-        retries = 0
-        isRetryScheduled = false
+        retries = [:]
     }
 
     func clearOnlineNames() {
