@@ -1,6 +1,22 @@
 import Foundation
 import Synchronization
 
+/// How Chunksee saves read-only access to a folder the user chose. The caller stores the data.
+nonisolated enum FolderBookmark {
+    /// Call while the folder is accessible.
+    static func make(for folder: URL) throws -> Data {
+        try folder.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
+    }
+
+    /// Nil when the folder can't be found now. Renew a stale bookmark while the folder is accessible.
+    static func resolve(_ bookmark: Data) -> (url: URL, isStale: Bool)? {
+        var isStale = false
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI],
+                                 bookmarkDataIsStale: &isStale) else { return nil }
+        return (url, isStale)
+    }
+}
+
 /// The user's world bookmarks own persistent identity as well as read-only access. Resolving a
 /// bookmark follows a folder move; a separately opened copy receives a different identity.
 nonisolated final class WorldFolders: Sendable {
@@ -28,7 +44,7 @@ nonisolated final class WorldFolders: Sendable {
     /// Call on the opening reader, while the folder chosen in the Open panel is accessible.
     @discardableResult
     func remember(_ world: URL) throws -> Folder {
-        let bookmark = try world.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
+        let bookmark = try FolderBookmark.make(for: world)
         let path = world.resolvingSymlinksInPath().path
         return lock.withLock { _ in
             var records = resolved()
@@ -76,15 +92,12 @@ nonisolated final class WorldFolders: Sendable {
 
     private func resolved() -> [(record: Record, url: URL?)] {
         records().map { original in
-            var record = original, isStale = false
-            guard let url = try? URL(resolvingBookmarkData: record.bookmark, options: [.withSecurityScope, .withoutUI],
-                                    bookmarkDataIsStale: &isStale) else { return (record, nil) }
+            var record = original
+            guard let (url, isStale) = FolderBookmark.resolve(record.bookmark) else { return (record, nil) }
             let access = WorldReadAccess(url)
             defer { access.release() }
             guard (try? url.checkResourceIsReachable()) == true else { return (record, nil) }
-            if isStale, let refreshed = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) {
-                record.bookmark = refreshed
-            }
+            if isStale, let renewed = try? FolderBookmark.make(for: url) { record.bookmark = renewed }
             // Canonical paths identify folders; the original bookmark URL carries read access.
             // Replacing it with a path-derived URL loses that scope after this access ends.
             return (record, url)
