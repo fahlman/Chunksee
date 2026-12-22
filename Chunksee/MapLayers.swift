@@ -60,17 +60,17 @@ extension CreatureMarker: MapLayerMarker {
 
 /// Every eye row shares spacing, accessibility and menu placement; callers add only their own commands.
 struct MapVisibilityRow<Content: View, Commands: View>: View {
-    private let isShown: Binding<Bool>?
+    @Binding private var isShown: Bool
     private let content: Content
     private let commands: Commands
 
-    init(isShown: Binding<Bool>?, @ViewBuilder content: () -> Content, @ViewBuilder commands: () -> Commands) {
-        self.isShown = isShown
+    init(isShown: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder commands: () -> Commands) {
+        _isShown = isShown
         self.content = content()
         self.commands = commands()
     }
 
-    init(isShown: Binding<Bool>?, @ViewBuilder content: () -> Content) where Commands == EmptyView {
+    init(isShown: Binding<Bool>, @ViewBuilder content: () -> Content) where Commands == EmptyView {
         self.init(isShown: isShown, content: content, commands: { EmptyView() })
     }
 
@@ -78,17 +78,15 @@ struct MapVisibilityRow<Content: View, Commands: View>: View {
         HStack {
             content
             Spacer(minLength: 0)
-            if let isShown { VisibilityButton(isShown: isShown).accessibilityHidden(true) }
+            VisibilityButton(isShown: $isShown).accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(isShown?.wrappedValue == true ? "Shown on Map" : "Hidden on Map", isEnabled: isShown != nil)
+        .accessibilityValue(isShown ? "Shown on Map" : "Hidden on Map")
         // A button inside a native disclosure label can also run when that label is expanded.
         // Expose the same command as a named action, leaving the primary row action to the List.
-        .accessibilityActions {
-            if let isShown { VisibilityCommand(isShown: isShown) }
-        }
+        .accessibilityActions { VisibilityCommand(isShown: $isShown) }
         .contextMenu {
-            Section { if let isShown { VisibilityCommand(isShown: isShown) } }
+            Section { VisibilityCommand(isShown: $isShown) }
             Section { commands }
         }
     }
