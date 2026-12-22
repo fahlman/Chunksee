@@ -128,9 +128,12 @@ import Testing
         #expect(reads.withLock { $0 } == [.normal, .height, .waterDepth])
     }
 
-    /// With Use Game Artwork off, every style reads the same blocks, so a switch keeps what's running.
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
-    func aStyleChangeDropsRunningReadsOnlyWhenItChangesTheArtworkTheyUse(usesArtwork: Bool) async throws {
+    nonisolated enum GameFiles { case artwork, artworkOff, missing }
+
+    /// Height goes by block names. A switch to it keeps what's running where Normal does too.
+    @Test(.timeLimit(.minutes(1)), arguments: [GameFiles.artwork, .artworkOff, .missing])
+    func aStyleChangeDropsRunningReadsOnlyWhenItMeasuresBlocksAnotherWay(files: GameFiles) async throws {
+        let dropsReads = files == .artwork
         let fixture = try fixture(), root = try world([15: "minecraft:torch"], dimensionSettings: ["minecraft:overworld":
             TestWorld.noiseDimension(type: .string("minecraft:overworld"), noise: .string("minecraft:overworld"))])
         defer { fixture.remove(); try? FileManager.default.removeItem(at: root) }
@@ -138,7 +141,8 @@ import Testing
         let file = try #require(try dimension.region(x: 0, z: 0))
         let scale = try #require(MapHeightScale(settings: WorldDetails.read(saved).dimensionSettings[dimension.id]))
         let assets = try fixture.library(), columns = AsyncReadGate<MapModel.TopBlockRead?>()
-        let resources = MapGameResources(data: assets.data, artwork: usesArtwork ? assets : nil, biomeColors: nil)
+        let resources = MapGameResources(data: files == .missing ? nil : assets.data,
+                                         artwork: files == .artwork ? assets : nil, biomeColors: nil)
         let map = MapModel(definitions: { .init(context: .unknown, heightScale: scale) }, gameResources: { resources },
             savedLighting: { nil }, nightLighting: { nil }, work: BackgroundWork(), world: .init(saved), dimension: dimension,
             center: CGPoint(x: 8, y: 8),
@@ -152,16 +156,16 @@ import Testing
         await columns.waitForRequest("normal 0")
         await columns.waitForRequest("normal 1")
         map.setStyle(.height)
-        if usesArtwork {
+        if dropsReads {
             await columns.waitForRequest("height 0")
             await columns.finish("height 0", with: (file, Array(repeating: new, count: 256)))
         }
         // The first style's answers arrive last.
         for read in ["normal 0", "normal 1"] { await columns.finish(read, with: (file, Array(repeating: old, count: 256))) }
         await map.waitForRenders()
-        #expect(map.topBlock(at: CGPoint(x: 1, y: 1)) == (usesArtwork ? new : old))
-        #expect(copied == (usesArtwork ? [] : [40]))
-        #expect(await columns.requested.count == (usesArtwork ? 3 : 2))
+        #expect(map.topBlock(at: CGPoint(x: 1, y: 1)) == (dropsReads ? new : old))
+        #expect(copied == (dropsReads ? [] : [40]))
+        #expect(await columns.requested.count == (dropsReads ? 3 : 2))
     }
 
     @Test func buriedModelsAreReadOnlyWhenTheCutawayReachesThem() async throws {

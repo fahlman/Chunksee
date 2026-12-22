@@ -41,6 +41,13 @@ nonisolated struct RegionTileRenderer: Sendable {
 
     var gameSource: GameResourceSource { GameResourceSource(data: materials.data, artwork: materials.artwork) }
 
+    /// The game files that measure what each block hides, which decides the block a column shows.
+    /// Without any, the scan goes by block names.
+    private var coverageFiles: GameArtworkLibrary? { materials.artwork }
+
+    /// Which files those are. A block read with one source doesn't answer for another.
+    var coverageSource: GameResourceSource { GameResourceSource(data: nil, artwork: coverageFiles) }
+
     private var currentBiomeColors: MapBiomeColors? {
         style.inputs.materialColors ? biomeColors?.available(for: gameSource) : nil
     }
@@ -114,7 +121,7 @@ nonisolated struct RegionTileRenderer: Sendable {
     private func surface(for region: RegionPosition) async throws -> Canvas? {
         guard style.isAvailable(heightScale: heightScale),
               let file = try dimension.region(x: region.x, z: region.z) else { return nil }
-        let coverage = try await materials.artwork?.mapCoverageReader()
+        let coverage = try await coverageFiles?.mapCoverageReader()
         if samplesNeighborBiomes, let origin = region.chunkOrigin {
             return try await sampledSurface(in: file, region: region, origin: origin, coverage: coverage)
         }
@@ -758,7 +765,7 @@ nonisolated struct RegionTileRenderer: Sendable {
     /// readout: the same scan the map is drawn with, naming what it found.
     @concurrent
     func topBlocks(in file: RegionFile, localX: Int, localZ: Int) async throws -> [TopBlock?]? {
-        let coverage = try await materials.artwork?.mapCoverageReader()
+        let coverage = try await coverageFiles?.mapCoverageReader()
         guard let (sections, columns) = Self.scan(file, localX: localX, localZ: localZ, context: surfaceContext,
                                                 cutawayY: cutawayY, blockFilter: blockFilter, darkSpots: darkSpots,
                                                 coverage: coverage) else { return nil }

@@ -858,13 +858,13 @@ final class MapModel {
     }
 
     /// A style changes colours. Blocks already read, and reads still running, stay unless the new
-    /// style also starts or stops using game artwork, which decides the block a column shows.
+    /// style also measures blocks with other game files, which decide the block a column shows.
     func setStyle(_ value: MapStyle) {
         guard !isClosed, value != chosenStyle else { return }
-        let previous = style, artwork = currentRenderer?.gameSource.artwork
+        let previous = style, coverage = currentRenderer?.coverageSource
         presentation.style = value
         guard style != previous else { return }
-        if currentRenderer?.gameSource.artwork == artwork { reloadTiles() } else { surfaceChanged() }
+        if currentRenderer?.coverageSource == coverage { reloadTiles() } else { surfaceChanged() }
     }
 
     func canShowStyle(_ value: MapStyle) -> Bool { value.isAvailable(heightScale: heightScale) }
