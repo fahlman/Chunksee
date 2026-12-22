@@ -186,6 +186,57 @@ import Testing
         await resources.names.minecraft.waitUntilIdle()
     }
 
+    @Test func minecraftsCaveListDecidesWhichBiomesCountAsCaves() async throws {
+        // Plains at the surface, with Ice Caves (section -3) and the Deep Dark (section -4) below.
+        var chunk = TestWorld.chunk(x: 0, z: 0, palette: ["minecraft:stone"]) { _, _, _ in 0 }
+        var fields = try #require(chunk.nbt.compound)
+        let below = [(Int8(-4), "minecraft:deep_dark"), (Int8(-3), "minecraft:ice_caves")].map { y, biome in
+            NBT.compound(["Y": .byte(y), "block_states": .compound(["palette": .list([.string("minecraft:stone")])]),
+                          "biomes": .compound(["palette": .list([.string(biome)])])])
+        }
+        fields["sections"] = .list(below + (fields["sections"]?.list ?? []))
+        chunk.nbt = .compound(fields)
+        let root = try TestWorld.make(chunks: [chunk])
+        let game = try ItemPictureFixture(extraFiles: [
+            "data/minecraft/tags/worldgen/biome/is_cave.json":
+                Data(#"{"values":["minecraft:deep_dark","minecraft:ice_caves"]}"#.utf8)
+        ])
+        defer { game.remove(); try? FileManager.default.removeItem(at: root) }
+        let resources = try await resources(root)
+        defer { resources.close() }
+        func expectCaves(_ expected: Set<String>) async throws {
+            await resources.waitForRefresh()
+            await resources.index.waitForIndex()
+            let content = try #require(resources.index.index.dimensions["minecraft:overworld"])
+            #expect(Set(content.caveBiomes[ChunkPosition(x: 0, z: 0)] ?? []) == expected)
+            #expect(Set(content.biomeAreas.map(\.group.id)) == expected.union(["minecraft:plains"]))
+            #expect(content.biomes[ChunkPosition(x: 0, z: 0)] == "minecraft:plains")
+        }
+        // Without a list, only the four known names count.
+        try await expectCaves(["minecraft:deep_dark"])
+        resources.names.minecraft.choose(game.root)
+        try await expectCaves(["minecraft:deep_dark", "minecraft:ice_caves"])
+
+        let tag = root.appendingPathComponent("datapacks/ChunkseeTest/data/minecraft/tags/worldgen/biome/is_cave.json")
+        try write(#"{"replace":true,"values":["minecraft:ice_caves"]}"#, to: tag)
+        resources.worldChanged([tag])
+        try await expectCaves(["minecraft:ice_caves"])
+        // An empty list is still the game's answer; an unreadable one isn't.
+        try write(#"{"replace":true,"values":[]}"#, to: tag)
+        resources.worldChanged([tag])
+        try await expectCaves([])
+        try write("damaged tag", to: tag)
+        resources.worldChanged([tag])
+        try await expectCaves(["minecraft:deep_dark"])
+        try FileManager.default.removeItem(at: tag)
+        resources.worldChanged([tag])
+        try await expectCaves(["minecraft:deep_dark", "minecraft:ice_caves"])
+        resources.names.minecraft.forget()
+        try await expectCaves(["minecraft:deep_dark"])
+        resources.close(); await resources.waitUntilClosed()
+        await resources.names.minecraft.waitUntilIdle()
+    }
+
     @Test func biomeListsAndTradesRefreshWithoutReplacingRegionReaders() async throws {
         let root = try fixture(enchantment: "test:ward")
         defer { try? FileManager.default.removeItem(at: root) }

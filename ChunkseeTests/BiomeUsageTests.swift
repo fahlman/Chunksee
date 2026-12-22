@@ -52,7 +52,7 @@ import Testing
                 let scan = await TestWorld.index(try f.reader())
                 #expect(scan.biomes[ChunkPosition(x: 0, z: 0)] == "minecraft:plains")
                 #expect(scan.caveBiomes.isEmpty)
-                #expect(scan.biomeAreas.filter { BiomePresentation.caveBiomeIDs.contains($0.group.id) }.isEmpty)
+                #expect(scan.biomeAreas.filter { BiomePresentation.caveBiomeIDs(nil).contains($0.group.id) }.isEmpty)
             }
         }
     }
@@ -64,7 +64,7 @@ import Testing
                     let scan = await TestWorld.index(try f.reader())
                     let expected = used == 1 ? "minecraft:lush_caves" : "minecraft:deep_dark"
                     #expect(scan.caveBiomes[ChunkPosition(x: 0, z: 0)] == [expected])
-                    let areas = scan.biomeAreas.filter { BiomePresentation.caveBiomeIDs.contains($0.group.id) }
+                    let areas = scan.biomeAreas.filter { BiomePresentation.caveBiomeIDs(nil).contains($0.group.id) }
                     #expect(areas.count == 1 && areas.first?.group.id == expected && areas.first?.chunkCount == 1)
                     let catalog = try #require(try World(contentsOf: f.url).possibleBiomes(in: "minecraft:overworld", assets: nil))
                     #expect(catalog.contains("minecraft:lush_caves") && catalog.contains("minecraft:deep_dark"))

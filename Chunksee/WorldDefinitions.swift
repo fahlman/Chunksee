@@ -12,6 +12,7 @@ nonisolated struct WorldDefinitions: Sendable, Equatable {
     var structureGroups = StructureGroup.Catalog(tags: [:])
     var trading: TradingDefinitions?
     var water: GameTag?
+    var caves: GameTag?
 
     /// Opening and refresh share the same source choice. The caller supplies its current
     /// dimension catalog so opening can reuse the folders it already enumerated.
@@ -51,6 +52,10 @@ nonisolated struct WorldDefinitions: Sendable, Equatable {
         }
         try accept { result.trading = try world.tradingDefinitions(assets: assets) }
         try accept { result.water = try world.tags(for: ["minecraft:water"], in: "fluid", assets: assets)["minecraft:water"] }
+        try accept {
+            result.caves = try world.tags(for: [BiomePresentation.caveTagID], in: "worldgen/biome",
+                                          assets: assets)[BiomePresentation.caveTagID]
+        }
         let known = Set(dimensions.map(\.id))
         result.possibleBiomes = result.possibleBiomes.filter { known.contains($0.key) }
         for dimension in dimensions {

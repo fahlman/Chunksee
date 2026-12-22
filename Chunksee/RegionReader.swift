@@ -13,6 +13,9 @@ actor RegionReader {
     nonisolated struct Inputs: Equatable, Sendable {
         let options: RegionScanOptions
         let structureGroups: StructureGroup.Catalog
+        /// Cave biomes are the only ones a scan looks for underground, so the index files exactly
+        /// those as caves.
+        var caveBiomeIDs: Set<String> { options.biomeIDs ?? [] }
 
         init(options: RegionScanOptions = RegionReader.options(),
              structureGroups: StructureGroup.Catalog = .init(tags: [:])) {
@@ -22,7 +25,8 @@ actor RegionReader {
 
         init(dimensionID: String, definitions: WorldDefinitions) {
             let context = MapDefinitions(dimensionID: dimensionID, definitions: definitions).context
-            self.init(options: RegionReader.options(context: context), structureGroups: definitions.structureGroups)
+            self.init(options: RegionReader.options(context: context, caves: definitions.caves),
+                      structureGroups: definitions.structureGroups)
         }
     }
 
@@ -49,8 +53,8 @@ actor RegionReader {
         self.cachePreparation = cachePreparation
     }
 
-    nonisolated static func options(context: MapSurfaceContext = .unknown) -> RegionScanOptions {
-        RegionScanOptions(biomeIDs: BiomePresentation.caveBiomeIDs, structurePieceIDs: ["minecraft:shpr"],
+    nonisolated static func options(context: MapSurfaceContext = .unknown, caves: GameTag? = nil) -> RegionScanOptions {
+        RegionScanOptions(biomeIDs: BiomePresentation.caveBiomeIDs(caves), structurePieceIDs: ["minecraft:shpr"],
                           biomeSampleY: context.biomeSampleY, height: context.buildHeight)
     }
 

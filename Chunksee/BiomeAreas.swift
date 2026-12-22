@@ -30,12 +30,20 @@ nonisolated struct BiomeArea: MapLayerMarker, Sendable {
     func searchText(in gameNames: GameNames) -> String { group.name(in: gameNames) + " " + group.id }
 }
 
-/// Native paths and labels for shared biome areas, with the app's existing cave-membership policy.
+/// Native paths and labels for shared biome areas, and which biomes count as caves.
 nonisolated enum BiomePresentation {
-    /// Biomes that generate only underground.
-    static let caveBiomeIDs: Set<String> = [
-        "minecraft:deep_dark", "minecraft:lush_caves", "minecraft:dripstone_caves", "minecraft:sulfur_caves",
-    ]
+    /// Minecraft's own list of cave biomes, which a world's data packs can change.
+    static let caveTagID = "minecraft:is_cave"
+
+    /// The biomes that count as caves: the ones on Minecraft's list. Games before 26.4 have no
+    /// list, and without readable game files there's none to read, so those use the four cave
+    /// biomes known before it.
+    static func caveBiomeIDs(_ tag: GameTag?) -> Set<String> {
+        guard let tag else {
+            return ["minecraft:deep_dark", "minecraft:lush_caves", "minecraft:dripstone_caves", "minecraft:sulfur_caves"]
+        }
+        return Set(tag.members.map(\.id))
+    }
 
     /// Presents the shared index's areas as world-space paths. Every area is kept, down to a
     /// single chunk; names, colors and surface/cave membership remain presentation choices.

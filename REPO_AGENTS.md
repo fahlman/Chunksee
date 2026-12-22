@@ -41,8 +41,9 @@ That is finished for names, hidden saved facts, structure membership, biome list
 missing pictures and version notices. fahlman/ChunkseeKit#232 tracks the app facts that still come
 from hand-kept lists.
 Map palettes, marker colors and SF Symbols are presentation choices; they must not decide what
-exists or hide saved data. Existing cave-biome inference remains subject to Ryan's hold on
-fahlman/ChunkseeKit#130.
+exists or hide saved data. Which biomes count as caves comes from Minecraft's own list, the
+`#minecraft:is_cave` biome tag, as Ryan decided on 2026-12-21 (fahlman/ChunkseeKit#130). When that
+list can't be read, as in games before 26.4, the four cave biomes known before it are used.
 
 ## Project
 
@@ -837,7 +838,7 @@ Kit 0.39.0 supplies actual-column surface sampling when a heightmap is absent, i
 valid default-namespace air names. Empty middle columns do not invent a biome area from a
 neighbor or unused palette entry. RegionFacts interpretation version 6 rejects earlier surface
 and empty-item facts through the existing cache validation; transform version 2 is unchanged.
-The held cave list and renderer colors remain app presentation policy.
+The cave list comes from the game (fahlman/ChunkseeKit#130); renderer colors remain app presentation policy.
 Concurrent requests share cache decoding/scanning. File-open errors and cancellation do not write
 cache entries, and a save during a scan prevents persisting that snapshot. Failed refreshes retain
 previous index and heat contributions; successful empty reads and deleted files remove them.
@@ -1205,7 +1206,7 @@ Canceled passes return the previous view snapshot, and WorldIndexStore still ref
 or closed publications. The shared regionsToRead method supplies the exact read set, including a complete first pass
 even when a subset notification starts it. Both reading and reconciliation use that same owner.
 Storage rows map shared totals to native names/order; biome and place presentation map shared
-areas/portals to native paths and markers. The held cave-membership list remains in BiomePresentation.
+areas/portals to native paths and markers. BiomePresentation turns the cave tag into the cave list.
 CreatureGroup aliases CreatureEntry.Group; eligibility and canonical IDs come from the shared entry,
 while names, colors, symbols and carried-pet fallback IDs stay native. Visibility raw values are unchanged.
 BlockPosition.mapCoordinates owns checked map bounds and optional height; native point navigation,
@@ -1698,7 +1699,9 @@ native history and restoration state.
 
 Cave membership filters the library's actually used biome IDs. Unused palette names never
 create cave areas/hover membership; all actually used areas and the full per-dimension vanilla
-biome catalog remain. The app owns the cave category list and chooses surface/cave membership.
+biome catalog remain. WorldDefinitions reads Minecraft's cave tag and RegionReader.Inputs hands the
+resulting list to both the scan and the index, so they can't disagree. A changed list replaces the
+readers, whose cache key includes it, so each region is read once more.
 ChunkseeIndex.BiomeArea owns edge-connected grouping, representative selection and exposed sides;
 BiomePresentation only projects those typed results into names, world-space fill/outline paths and
 marker positions. The app does not repeat neighbor walks or boundary membership checks. Every
@@ -2696,7 +2699,7 @@ color. GameNames keeps the existing app group names and unavailable-language fal
 loot container labels use the saved block/entity distinction. Notable-block representative names
 and searchable labels live in the service too; membership still comes from Kit's runtime tags.
 StructureMarker.name, PlaceMarker.name and the separate LootTableName owner are removed.
-None of these naming changes alter group membership, the held cave-biome inference, raw facts,
+None of these naming changes alter group membership, the cave-biome list, raw facts,
 visibility, selected identity, location ordering or map geometry.
 SearchHit retains typed naming facts instead of finished titles/details. Its source and immutable
 count derive from those facts; GameNames owns the title, detail, item-summary and player-inventory

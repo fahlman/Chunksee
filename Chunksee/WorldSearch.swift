@@ -42,7 +42,7 @@ nonisolated struct DimensionContent: Sendable {
     private static func readAvailable(_ reader: RegionReader, previous: DimensionContent?, change: RegionChange) async -> DimensionContent {
         guard let available = reader.availableRegions else { return previous ?? DimensionContent() }
         let previousIndex = previous?.shared ?? ChunkseeIndex.DimensionIndex(
-            dimension: reader.dimension.id, caveBiomeIDs: BiomePresentation.caveBiomeIDs)
+            dimension: reader.dimension.id, caveBiomeIDs: reader.inputs.caveBiomeIDs)
         let selected = change.mapRegions
         let changed = previousIndex.regionsToRead(available: available, selected: selected)
         let replacements = await withTaskGroup(of: (RegionPosition, RegionIndex?).self) { group in
