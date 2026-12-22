@@ -1,4 +1,5 @@
 import ChunkseeKit
+import ChunkseeKitTestSupport
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -154,37 +155,110 @@ import Testing
         #expect(map.detailImages.isEmpty && !map.isLoading)
     }
 
-    @Test(.timeLimit(.minutes(1))) func aSavedRegionKeepsItsCloseUpPictureUntilTheNewOneIsDrawn() async throws {
-        let fixture = try fixture()
-        defer { fixture.remove() }
-        let root = try world(twoChunks: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let dimension = try #require(try World(contentsOf: root).dimension("overworld"))
-        let assets = try fixture.library(), gate = AsyncReadGate<MapTileImage?>()
-        let gameResources = TestGameResources()
-        let map = MapModel(definitions: { .unknown }, gameResources: { gameResources.value }, savedLighting: { nil }, nightLighting: { nil }, work: BackgroundWork(), world: .init(try World(contentsOf: root)), dimension: dimension, center: CGPoint(x: -16, y: -8),
-                          renderDetail: { chunk, _, _, _, _ in await gate.read("\(chunk.x),\(chunk.z)") })
-        defer { map.close() }
-        gameResources.value = MapGameResources(colorsReady: true, data: assets.data, artwork: assets, biomeColors: nil)
-        let near = ChunkPosition(x: -1, z: -1), far = ChunkPosition(x: -2, z: -1), size = CGSize(width: 64, height: 64)
-        let old = MapTileImage(try #require(CGImage.rgba([255, 0, 0, 255], width: 1, height: 1)))
-        let new = MapTileImage(try #require(CGImage.rgba([0, 255, 0, 255], width: 1, height: 1)))
-        map.viewport.scale = 8
-        map.requestTiles(visibleIn: size)
-        for chunk in ["-2,-1", "-1,-1"] {
-            await gate.waitForRequest(chunk)
-            await gate.finish(chunk, with: old)
+    @Test(.timeLimit(.minutes(1))) func aSavedRegionKeepsItsCloseUpPicturesInViewUntilTheNewOnesAreDrawn() async throws {
+        let closeUps = try await CloseUps(assets: try fixture(), root: try world(twoChunks: true))
+        defer { closeUps.close() }
+        let (map, gate, west, east) = (closeUps.map, closeUps.gate, CloseUps.west, CloseUps.east)
+        try closeUps.save(airFrom: 14)
+        await gate.waitForRequest("-2,-1", count: 2)
+        #expect(map.detailImages[west]?.picture === closeUps.old && map.detailImages[east]?.picture === closeUps.old)
+        // The west chunk leaves view before it's drawn again, so its old picture must not come back.
+        map.viewport.center.x = -8
+        map.requestTiles(visibleIn: CloseUps.size)
+        #expect(map.detailImages[west] == nil && map.detailImages[east]?.picture === closeUps.old)
+        await gate.finish("-2,-1", with: closeUps.new)
+        await gate.waitForRequest("-1,-1", count: 2)
+        #expect(map.detailImages[west] == nil && map.detailImages[east]?.picture === closeUps.old)
+        await gate.finish("-1,-1", with: closeUps.new)
+        await map.waitUntilIdle()
+        #expect(map.detailImages[west] == nil && map.detailImages[east]?.picture === closeUps.new)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anotherSaveFirstRedrawsTheCloseUpsTheLastOneDidNotReach() async throws {
+        let closeUps = try await CloseUps(assets: try fixture(), root: try world(twoChunks: true))
+        defer { closeUps.close() }
+        let (map, gate) = (closeUps.map, closeUps.gate)
+        try closeUps.save(airFrom: 14)
+        await gate.waitForRequest("-2,-1", count: 2)
+        await gate.finish("-2,-1", with: closeUps.new)
+        await gate.waitForRequest("-1,-1", count: 2)
+        try closeUps.save(airFrom: 13)
+        await gate.finish("-1,-1", with: closeUps.new)
+        // The west chunk would otherwise come first, as it did above.
+        await gate.waitForRequest("-1,-1", count: 3)
+        #expect(await gate.requested.filter { $0 == "-2,-1" }.count == 2)
+        #expect(map.detailImages[CloseUps.west]?.picture === closeUps.new && map.detailImages[CloseUps.east]?.picture === closeUps.old)
+        for chunk in ["-1,-1", "-2,-1"] {
+            await gate.waitForRequest(chunk, count: 3)
+            await gate.finish(chunk, with: closeUps.new)
         }
         await map.waitUntilIdle()
-        #expect(map.detailImages[near]?.picture === old && map.detailImages[far]?.picture === old)
-        // Only the near chunk stays in view, so only its picture is drawn again.
-        map.viewport.center.x = -8
-        map.regionsChanged([.init(x: -1, z: -1)])
-        await gate.waitForRequest("-1,-1", count: 2)
-        #expect(map.detailImages[near]?.picture === old && map.detailImages[far] == nil)
-        await gate.finish("-1,-1", with: new)
-        await map.waitUntilIdle()
-        #expect(map.detailImages[near]?.picture === new)
+        #expect(map.detailImages.count == 2 && map.detailImages.values.allSatisfy { $0.picture === closeUps.new })
+    }
+
+    /// macOS can report a file again after its tile was drawn. The tile then comes from the disk
+    /// cache, without the close-up data that a fresh drawing brings.
+    @Test(.timeLimit(.minutes(1))) func closeUpPicturesOutlastATileFromTheDiskCache() async throws {
+        let root = try world(twoChunks: true)
+        let closeUps = try await CloseUps(assets: try fixture(), root: root, cacheDirectory: root.appendingPathComponent("tiles"))
+        defer { closeUps.close() }
+        await closeUps.map.waitForRenders()
+        closeUps.map.regionsChanged([CloseUps.region])
+        await closeUps.gate.waitForRequest("-2,-1", count: 2)
+        #expect(closeUps.map.detailImages.count == 2 && closeUps.map.detailImages.values.allSatisfy { $0.picture === closeUps.old })
+        for chunk in ["-2,-1", "-1,-1"] {
+            await closeUps.gate.waitForRequest(chunk, count: 2)
+            await closeUps.gate.finish(chunk, with: closeUps.old)
+        }
+        await closeUps.map.waitUntilIdle()
+    }
+
+    /// Two neighboring chunks in view at 800%, each with a picture the test supplied.
+    @MainActor private struct CloseUps {
+        static let region = RegionPosition(x: -1, z: -1), size = CGSize(width: 64, height: 64)
+        static let west = ChunkPosition(x: -2, z: -1), east = ChunkPosition(x: -1, z: -1)
+        let assets: ItemPictureFixture
+        let root: URL
+        let map: MapModel
+        let gate = AsyncReadGate<MapTileImage?>()
+        let old: MapTileImage
+        let new: MapTileImage
+
+        init(assets: ItemPictureFixture, root: URL, cacheDirectory: URL? = nil) async throws {
+            (self.assets, self.root) = (assets, root)
+            old = MapTileImage(try #require(CGImage.rgba([255, 0, 0, 255], width: 1, height: 1)))
+            new = MapTileImage(try #require(CGImage.rgba([0, 255, 0, 255], width: 1, height: 1)))
+            let world = try World(contentsOf: root), library = try assets.library(), gate = gate
+            let resources = MapGameResources(colorsReady: true, data: library.data, artwork: library, biomeColors: nil)
+            map = MapModel(definitions: { .unknown }, gameResources: { resources }, savedLighting: { nil }, nightLighting: { nil },
+                           work: BackgroundWork(), world: .init(world), dimension: try #require(world.dimension("overworld")),
+                           center: CGPoint(x: -16, y: -8), cacheDirectory: cacheDirectory,
+                           renderDetail: { chunk, _, _, _, _ in await gate.read("\(chunk.x),\(chunk.z)") })
+            map.viewport.scale = 8
+            map.requestTiles(visibleIn: Self.size)
+            for chunk in ["-2,-1", "-1,-1"] {
+                await gate.waitForRequest(chunk)
+                await gate.finish(chunk, with: old)
+            }
+            await map.waitUntilIdle()
+            try #require(map.detailImages.count == 2 && map.detailImages.values.allSatisfy { $0.picture === old })
+        }
+
+        /// Saves both chunks with dirt below `y`, as the game would, and tells the map.
+        func save(airFrom y: Int) throws {
+            let chunks = [Self.west, Self.east].map { chunk in
+                TestWorld.chunk(x: chunk.x, z: chunk.z, palette: ["minecraft:dirt", "minecraft:air"]) { _, height, _ in height >= y ? 1 : 0 }
+            }
+            let file = root.appendingPathComponent("dimensions/minecraft/overworld/region/r.-1.-1.mca")
+            try Fixtures.write(try TestWorld.regionFile(chunks), to: file)
+            map.regionsChanged([Self.region])
+        }
+
+        func close() {
+            map.close()
+            assets.remove()
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func aRetiredSourceCannotReplaceNewDetail() async throws {
