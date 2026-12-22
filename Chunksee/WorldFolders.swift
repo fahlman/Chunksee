@@ -24,13 +24,32 @@ nonisolated final class WorldFolders: Observable, Sendable {
     private let lock = Mutex(())
     private static let key = "worldFolderBookmarks"
     private let observers = ObservationRegistrar()
-    private let opened = Mutex(0)
 
-    /// World folders opened since launch. A window whose read failed watches this to read again.
+    /// A world folder opened since launch: its turn among all of them, and where the world is now.
+    private struct Opening {
+        var turn: Int
+        var path: String
+    }
+    private let openings = Mutex<(count: Int, worlds: [UUID: Opening])>((0, [:]))
+
+    /// Counts every world folder opened since launch. A window whose read failed watches this.
     var openedCount: Int {
         observers.access(self, keyPath: \.openedCount)
-        return opened.withLock { $0 }
+        return openings.withLock { $0.count }
     }
+
+    /// The world that contains `url`, if its own folder was opened after the first `count` openings.
+    /// Openings of other worlds are ruled out by path alone, so they resolve no bookmark.
+    @concurrent
+    func worldOpened(after count: Int, containing url: URL) async -> (folder: Folder, turn: Int)? {
+        let path = url.resolvingSymlinksInPath().path
+        guard openings.withLock({ $0.worlds.values.contains { $0.turn > count && Self.folder($0.path, contains: path) } }),
+              let folder = world(containing: url),
+              let turn = openings.withLock({ $0.worlds[folder.id]?.turn }), turn > count else { return nil }
+        return (folder, turn)
+    }
+
+    private static func folder(_ parent: String, contains path: String) -> Bool { path.hasPrefix(parent + "/") }
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 
@@ -55,7 +74,10 @@ nonisolated final class WorldFolders: Observable, Sendable {
         }
         // Count first: this runs off the main actor, so an observer told beforehand could read
         // the old count and never look again.
-        opened.withLock { $0 += 1 }
+        openings.withLock {
+            $0.count += 1
+            $0.worlds[folder.id] = Opening(turn: $0.count, path: path)
+        }
         observers.withMutation(of: self, keyPath: \.openedCount) {}
         return folder
     }
@@ -72,7 +94,8 @@ nonisolated final class WorldFolders: Observable, Sendable {
             for (record, url) in records {
                 guard let url else { continue }
                 let parent = url.resolvingSymlinksInPath().path
-                guard path.hasPrefix(parent + "/"), parent.count > parentLength else { continue }
+                openings.withLock { $0.worlds[record.id]?.path = parent }   // bookmarks follow a moved world
+                guard Self.folder(parent, contains: path), parent.count > parentLength else { continue }
                 found = Folder(id: record.id, url: url)
                 parentLength = parent.count
             }

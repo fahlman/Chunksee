@@ -174,6 +174,33 @@ import Testing
         }
     }
 
+    /// A restored window can still be opening when another window of its world is read again.
+    @Test(arguments: [false, true], [false, true])
+    func aDocumentStillOpeningTakesTheRereadThatReplacesItsRead(replacedReadFinishesLast: Bool, rereadLeaves: Bool) async throws {
+        try await withFixture(paused: true) { f in
+            let folder = try #require(f.model.worldFolders.world(containing: f.documents[0]))
+            let opening = Task.immediate { @MainActor in try await f.model.initialDimension(at: f.documents[0], in: folder) }
+            f.tasks.append(opening)
+            await f.probe.waitForStarts(1)
+            let reread = Task.immediate { @MainActor in try await f.model.rereadDimension(at: f.documents[1], in: folder) }
+            f.tasks.append(reread)
+            await f.probe.waitForStarts(2)
+            await f.probe.waitForCancellation(1)
+            if rereadLeaves { reread.cancel() }
+            for read in replacedReadFinishesLast ? [2, 1] : [1, 2] { await f.probe.release(read) }
+            let session = try await f.attach(try await opening.value)
+            #expect(session.selectedDimensionID == "minecraft:overworld" && session.players.count == 1)
+            #expect(await f.probe.count == 2)
+            if rereadLeaves {
+                await #expect(throws: CancellationError.self) { try await reread.value }
+            } else {
+                let sibling = try await f.attach(try await reread.value)
+                #expect(sibling.resources === session.resources)
+            }
+            #expect(!session.resources.isClosed)
+        }
+    }
+
     @Test func aPendingDocumentKeepsAccessWhenThePreviousLastSessionCloses() async throws {
         try await withFixture { f in
             let first = try await f.attach(try await f.read(f.documents[0]))
