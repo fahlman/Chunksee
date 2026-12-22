@@ -228,15 +228,6 @@ Map colours, selected block materials and surface heights are kept in Chunksee's
 reuse them; any part of the world that has changed since is drawn again. Lighting is applied after
 loading the cached surface.
 
-## Building
-
-Building requires Xcode 27.3, and the app runs on macOS 27.3 or later. Open `Chunksee.xcodeproj`
-and run the **Chunksee** scheme, or:
-
-```sh
-xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release build
-```
-
 ### Show or hide blocks
 
 Use **View ▸ Show/Hide Blocks…** to hide a block and see below it, or highlight a block while
@@ -248,3 +239,12 @@ choices. Some saved palette names may not currently occur on the map.
 Turn off **Apply Block Choices** to see the ordinary map without forgetting your choices. Each
 dimension remembers its own settings. Hover details, copied block coordinates and map images
 follow the filtered surface; no world data is changed.
+
+## Building
+
+Building requires Xcode 27.3, and the app runs on macOS 27.3 or later. Open `Chunksee.xcodeproj`
+and run the **Chunksee** scheme, or:
+
+```sh
+xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release build
+```
