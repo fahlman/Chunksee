@@ -9,7 +9,7 @@ Metal work follows it. Updates are manual.
 TestFlight and App Store distribution are separate, deferred work.
 
 Use Apple's archive/export and notarization tools below. The export options are checked in at
-`Support/DeveloperIDExportOptions.plist`. The commands were checked against Xcode 27.2's help and
+`Support/DeveloperIDExportOptions.plist`. The commands were checked against Xcode 27.3's help and
 [Apple's notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
 This document describes the procedure; a merged procedure is not evidence that a release passed it.
 
