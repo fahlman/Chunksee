@@ -142,9 +142,11 @@ import Testing
     @Test func waterloggedFloorsSampleTheirOwnBiomeHeight() async throws {
         let fixture = try fixture(extraFiles: ["data/minecraft/tags/fluid/water.json": ItemPictureFixture.json(["values": ["minecraft:water"]])])
         defer { fixture.remove() }
-        let leaves: NBT = .compound(["id": .string("minecraft:oak_leaves"), "properties": .compound(["waterlogged": .string("true")])])
+        let palette: [NBT] = [.compound(["id": .string("minecraft:grass_block")]), .compound(["id": .string("minecraft:water")]),
+                              .compound(["id": .string("minecraft:oak_leaves"), "properties": .compound(["waterlogged": .string("true")])]),
+                              .compound(["id": .string("minecraft:air")])]
         // Leaves at y 12 under two blocks of water. Foliage is yellow from y 12 up and green below.
-        let root = try world(chunks: [chunk(palette: [.string("minecraft:grass_block"), .string("minecraft:water"), leaves, .string("minecraft:air")],
+        let root = try world(chunks: [chunk(palette: palette,
             blocks: { _, y, _ in y == 15 ? 3 : y > 12 ? 1 : y == 12 ? 2 : 0 }, biomes: { _, y, _ in y >= 12 ? 1 : 0 })])
         defer { try? FileManager.default.removeItem(at: root) }
         let world = try World(contentsOf: root), library = try fixture.library()
