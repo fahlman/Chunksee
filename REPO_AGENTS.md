@@ -2580,7 +2580,8 @@ cache; GameArtworkLibrary owns texture reads and measured pixel coverage. The ma
 both hits and misses, so retirement drains it before clearing the cache
 and retained readers cannot refill it. Coverage can take the material lock while holding its own
 lock; neither lock path awaits or calls back into the other owner. The source owner retires artwork
-before data. Region/readout publication checks both sources. Artwork changes also retire cached
+before data. Region/readout publication checks both sources. Artwork changes, and style changes
+that change which game files a column is read with, also retire cached
 readouts because their highest visible layer can change; definitions and the world reader remain
 available. No-artwork scans remain synchronous. Overlay headers and layer
 material/height pairs stay in one compact little-endian buffer per chunk, both in memory and

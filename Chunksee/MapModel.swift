@@ -857,12 +857,14 @@ final class MapModel {
         updateTopBlockReads()
     }
 
-    /// A style changes colours, never the selected block or a pending coordinate/hover read.
+    /// A style changes colours. Blocks already read, and reads still running, stay unless the new
+    /// style also reads columns with other game files: those decide which block a column shows.
     func setStyle(_ value: MapStyle) {
         guard !isClosed, value != chosenStyle else { return }
-        let previous = style
+        let previous = style, source = currentRenderer?.gameSource
         presentation.style = value
-        if style != previous { reloadTiles() }
+        guard style != previous else { return }
+        if currentRenderer?.gameSource == source { reloadTiles() } else { surfaceChanged() }
     }
 
     func canShowStyle(_ value: MapStyle) -> Bool { value.isAvailable(heightScale: heightScale) }
