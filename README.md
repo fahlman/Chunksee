@@ -230,7 +230,8 @@ loading the cached surface.
 
 ## Building
 
-Requires Xcode 27 and macOS 27. Open `Chunksee.xcodeproj` and run the **Chunksee** scheme, or:
+Building requires Xcode 27.3, and the app runs on macOS 27.3 or later. Open `Chunksee.xcodeproj`
+and run the **Chunksee** scheme, or:
 
 ```sh
 xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release build
