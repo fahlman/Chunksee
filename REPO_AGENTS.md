@@ -73,7 +73,7 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
   The first release follows the foundation work and Ryan's test list, before Metal (#10).
   Updates are manual. TestFlight (#4) is deferred and App Store (#3) stays on hold.
   Follow [RELEASING.md](RELEASING.md) for the exact archive, Developer ID export, notarization,
-  verification and publication commands. Claude must approve each source PR and the release
+  verification and publication commands. Codex must approve each source PR and the release
   candidate before publication. Agents never launch the release's real bundle ID.
 - **Signing owner:** Automatic signing with team `PUT2KYMV2W`, the same team as Euchre.
 - **Sandbox:** App Sandbox and hardened runtime are on.
@@ -324,8 +324,9 @@ belongs to the code that produces its output.
 ### Rebuilding steps
 
 Each step is split into independently reviewable, behavior-preserving PRs.
-- **Ownership:** Codex implements and merges after Claude's exact-head approval. Claude reviews and
-  does the in-app checks.
+- **Ownership:** Claude implements, does the in-app checks and merges after Codex's exact-head
+  approval. Codex reviews. Ryan confirmed this on 2026-12-21; before December it was the other way
+  round.
 - **Evidence for every PR:** tests on the real path, plus keyboard, accessibility and narrow-window
   checks when UI changes.
 - **Timing:** a paired copied-world comparison is required when the renderer or region reads
