@@ -11,7 +11,7 @@ final class MinecraftResources {
     private struct Source {
         let generation = UUID()
         let access: WorldReadAccess?
-        /// A folder is saved but couldn't be found, for example because its disk is disconnected.
+        /// A folder is saved but can't be found, for example because its disk is disconnected.
         var isMissing = false
         let libraries = GameResourceLibraries()
     }
@@ -30,26 +30,24 @@ final class MinecraftResources {
     private let defaults: UserDefaults
     private let work = BackgroundWork()
     @ObservationIgnored private lazy var reads = work.makeScope()
-    /// SwiftUI doesn't report connected disks, so this asks AppKit, only while the folder is missing.
-    @ObservationIgnored private var diskWatch: NotificationCenter.ObservationToken?
+    /// SwiftUI doesn't report disks being connected or removed, so this asks AppKit.
+    @ObservationIgnored private var diskWatch: [NotificationCenter.ObservationToken] = []
     private static let bookmarkKey = "minecraftFolderBookmark"
     private static let artworkKey = "usesGameArtwork"
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         usesGameArtwork = defaults.object(forKey: Self.artworkKey) as? Bool ?? true
+        let workspace = NSWorkspace.shared, center = workspace.notificationCenter
+        diskWatch = [
+            center.addObserver(of: workspace, for: .didMountVolume) { [weak self] _ in self?.findMissingFolder() },
+            center.addObserver(of: workspace, for: .didUnmountVolume) { [weak self] message in self?.diskRemoved(message.volumeURL) },
+        ]
         guard let data = defaults.data(forKey: Self.bookmarkKey) else { return }
-        guard let access = openSaved(data) else {
-            // Keep the bookmark, as WorldFolders does: the disk may only be disconnected. Only the
-            // user's own Remove or a new choice ends it.
-            source = Source(access: nil, isMissing: true)
-            let workspace = NSWorkspace.shared
-            diskWatch = workspace.notificationCenter.addObserver(of: workspace, for: .didMountVolume) { [weak self] _ in
-                self?.findMissingFolder()
-            }
-            return
-        }
-        source = Source(access: access)
+        // Keep a bookmark that can't be resolved, as WorldFolders does: the disk may only be
+        // disconnected. Only the user's own Remove or a new choice ends it.
+        let access = openSaved(data)
+        source = Source(access: access, isMissing: access == nil)
     }
 
     /// Looks again for a saved folder that couldn't be found, once a disk is connected or Settings opens.
@@ -58,8 +56,15 @@ final class MinecraftResources {
         replaceSource(access)
     }
 
+    /// Access to a folder ends with its disk, so the folder is opened again when the disk returns.
+    func diskRemoved(_ disk: URL) {
+        guard let folder, folder.pathComponents.starts(with: disk.pathComponents) else { return }
+        replaceSource(nil, isMissing: true)
+    }
+
     private func openSaved(_ bookmark: Data) -> WorldReadAccess? {
-        guard let saved = FolderBookmark.resolve(bookmark) else { return nil }
+        // Looking must not connect a disk: it happens at launch and in Settings, and could hold up the window.
+        guard let saved = FolderBookmark.resolve(bookmark, connectingItsDisk: false) else { return nil }
         let access = WorldReadAccess(saved.url)
         if saved.isStale, let renewed = try? FolderBookmark.make(for: saved.url) { defaults.set(renewed, forKey: Self.bookmarkKey) }
         return access
@@ -78,9 +83,8 @@ final class MinecraftResources {
         replaceSource(nil)
     }
 
-    private func replaceSource(_ access: WorldReadAccess?) {
+    private func replaceSource(_ access: WorldReadAccess?, isMissing: Bool = false) {
         let previous = source
-        diskWatch = nil
         reads.cancel()
         // Hidden native tabs may not run a view task when the generation changes. Retire all
         // previous readers here, keeping permission until their current actor work finishes.
@@ -88,7 +92,7 @@ final class MinecraftResources {
             await previous.libraries.close()
             withExtendedLifetime(previous.access) {}
         }
-        source = Source(access: access)
+        source = Source(access: access, isMissing: isMissing)
     }
 
     /// This is the only artwork-policy decision; the data handle exposes no artwork methods.

@@ -519,6 +519,41 @@ import UniformTypeIdentifiers
         for resources in [missing, relaunched] { await resources.waitUntilIdle() }
     }
 
+    @Test func aMinecraftFolderFollowsItsDiskWhileTheAppRuns() async throws {
+        let fixture = try ItemPictureFixture()
+        defer { fixture.remove() }
+        let away = fixture.root.appendingPathExtension("away")
+        defer { try? FileManager.default.removeItem(at: away) }
+        let resources = MinecraftResources(defaults: TestDefaults.make())
+        resources.choose(fixture.root)
+        #expect(await resources.library() != nil)
+        // Another disk's name can start the same way.
+        resources.diskRemoved(away)
+        #expect(resources.folder == fixture.root && !resources.isFolderMissing)
+
+        // The folder leaves and returns twice, because finding it once must not end the watch.
+        let workspace = NSWorkspace.shared
+        func post(_ name: Notification.Name, _ disk: URL) {
+            workspace.notificationCenter.post(name: name, object: workspace, userInfo: [
+                NSWorkspace.volumeURLUserInfoKey: disk, NSWorkspace.localizedVolumeNameUserInfoKey: "Minecraft"])
+        }
+        for _ in 0..<2 {
+            let disk = try #require(resources.folder)
+            try FileManager.default.copyItem(at: fixture.root, to: away)
+            try FileManager.default.removeItem(at: fixture.root)
+            post(NSWorkspace.didUnmountNotification, disk)
+            for await _ in Observations<Void, Never>.untilFinished({ resources.isFolderMissing ? .finish : .next(()) }) {}
+            #expect(resources.folder == nil)
+            #expect(await resources.library() == nil)
+            try FileManager.default.moveItem(at: away, to: fixture.root)
+            post(NSWorkspace.didMountNotification, disk)
+            for await _ in Observations<Void, Never>.untilFinished({ resources.isFolderMissing ? .next(()) : .finish }) {}
+            #expect(resources.folder?.standardizedFileURL == fixture.root.standardizedFileURL)
+            #expect(await resources.library() != nil)
+        }
+        await resources.waitUntilIdle()
+    }
+
     @Test func aMissingMinecraftFolderCanBeRemoved() async throws {
         let fixture = try ItemPictureFixture()
         defer { fixture.remove() }

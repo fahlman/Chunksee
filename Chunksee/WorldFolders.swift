@@ -8,10 +8,12 @@ nonisolated enum FolderBookmark {
         try folder.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
     }
 
-    /// Nil when the folder can't be found now. Renew a stale bookmark while the folder is accessible.
-    static func resolve(_ bookmark: Data) -> (url: URL, isStale: Bool)? {
-        var isStale = false
-        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI],
+    /// Nil when the folder can't be found now. `connectingItsDisk` lets macOS connect the folder's
+    /// disk first, which can take a while. Renew a stale bookmark while the folder is accessible.
+    static func resolve(_ bookmark: Data, connectingItsDisk: Bool) -> (url: URL, isStale: Bool)? {
+        var isStale = false, options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
+        if !connectingItsDisk { options.insert(.withoutMounting) }
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: options,
                                  bookmarkDataIsStale: &isStale) else { return nil }
         return (url, isStale)
     }
@@ -93,7 +95,7 @@ nonisolated final class WorldFolders: Sendable {
     private func resolved() -> [(record: Record, url: URL?)] {
         records().map { original in
             var record = original
-            guard let (url, isStale) = FolderBookmark.resolve(record.bookmark) else { return (record, nil) }
+            guard let (url, isStale) = FolderBookmark.resolve(record.bookmark, connectingItsDisk: true) else { return (record, nil) }
             let access = WorldReadAccess(url)
             defer { access.release() }
             guard (try? url.checkResourceIsReachable()) == true else { return (record, nil) }
