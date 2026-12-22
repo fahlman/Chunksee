@@ -24,7 +24,7 @@ import Synchronization
         defer { game.remove(); try? FileManager.default.removeItem(at: root) }
         let snapshot = try await WorldSnapshot.read(root)
         let dimension = try #require(snapshot.world.dimension("overworld"))
-        let heightScale = try #require(MapHeightScale(settings: snapshot.details.dimensionSettings[dimension.id]))
+        let heightScale = try #require(MapHeightScale(settings: WorldDetails.read(snapshot.world).dimensionSettings[dimension.id]))
         let defaults = TestDefaults.make(), names = PlayerNames(defaults: defaults)
         names.minecraft.usesGameArtwork = false
         let library = try game.resources()
