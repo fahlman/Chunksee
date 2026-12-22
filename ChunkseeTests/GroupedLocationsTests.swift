@@ -4,7 +4,7 @@ import Foundation
 import Testing
 @testable import ChunkseeTestHost
 
-@Suite(.timeLimit(.minutes(1))) struct GroupedLocationsTests {
+@Suite(.isolatedStores, .timeLimit(.minutes(1))) struct GroupedLocationsTests {
     private func place(_ type: String, x: Int, y: Int = 64, z: Int = 0) -> PlaceMarker {
         PlaceMarker(PointOfInterest(type: type, x: x, y: y, z: z, freeTickets: 1))
     }
