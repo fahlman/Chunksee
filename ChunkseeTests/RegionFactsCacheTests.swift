@@ -209,17 +209,17 @@ import Testing
             let retained = await DimensionContent.read(reader, previous: initial, change: change)
             #expect(retained.containers == initial.containers && retained.regions.count == 1)
         }
-        #expect(await HeatMap.images(reader, previous: heat).count == 1)
+        #expect(await HeatMap.images(reader, previous: heat).images.count == 1)
         let badKey = ScanCache.Key(dimension: dimension, region: region, options: .init(RegionReader.options()))
         #expect(cache.load(badKey) == nil)
         // A successful empty region replaces old contributions; it is different from a failed read.
         try Data(repeating: 0, count: 8192).write(to: file)
         let empty = await DimensionContent.read(reader, previous: initial, change: .all)
         #expect(empty.containers.isEmpty && empty.regions.count == 1)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         try FileManager.default.removeItem(at: file)
         #expect(await DimensionContent.read(reader, previous: initial, change: .all).regions.isEmpty)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         await reader.close()
     }
 
@@ -241,14 +241,14 @@ import Testing
             #expect(retained.containers == initial.containers && retained.storage == initial.storage)
             #expect(Set(retained.regions.keys) == Set(initial.regions.keys))
         }
-        #expect(await HeatMap.images(reader, previous: heat).count == 1)
+        #expect(await HeatMap.images(reader, previous: heat).images.count == 1)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         let recovered = await DimensionContent.read(reader, previous: initial, change: .all)
         #expect(recovered.containers == initial.containers)
         // Actual terrain-folder removal, unlike failed discovery, removes its contributions.
         try FileManager.default.removeItem(at: dimension.regionDirectory)
         #expect(await DimensionContent.read(reader, previous: recovered, change: .all).regions.isEmpty)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         await reader.close()
     }
 
