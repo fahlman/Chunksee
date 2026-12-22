@@ -103,10 +103,10 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
   - For player names, it reads `usercache.json` files under a Minecraft folder the user chooses in
     Settings (kept as a read-only bookmark). With online lookup on, it sends the UUIDs of players it
     can't name locally to `sessionserver.mojang.com` and keeps the returned names in its
-    preferences. One request goes out at a time, however many worlds are open. A failed one is
-    retried after 1, 5 and 15 minutes, then only when a world asks for that player again; a rate
-    limit or lost network holds back the rest for the same retry, and nothing is sent during a rate
-    limit's pause.
+    preferences. One request goes out at a time, however many worlds are open. A player whose request
+    failed is asked about again after 1, 5 and 15 minutes, on that player's own schedule, then only
+    when a world asks for that player again. A rate limit or lost network counts as a failure for
+    every player still waiting to be asked about, and nothing is sent during a rate limit's pause.
   - Rendered tiles are kept in the app's Caches folder (about 1 GB at most).
     Tile and scan directories share a SHA-256 key of the full dimension ID; punctuation and
     nested paths must not alias another dimension. Older lossy dimension directories are not
