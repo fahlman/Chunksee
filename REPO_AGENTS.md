@@ -2064,10 +2064,12 @@ do those for him.
   If the source is missing or its hash differs, the desktop check can't run, and a run that
   needs it doesn't start.
 - **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
-  `f02e5aef1b2a2702ad5756f5e241b22f39fb125855240d2d2b5131ae5f213a31`). It exits 0 when nothing is
-  ACTIVE and 1 when something is. Callers check its exit status, not only its output. Its full
-  text is kept in [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it
-  from there and check the hash.
+  `60b3b6774e3b643738be6228ddb9b8b56688698fced7f251440a3341b4915263`). It exits 0 when nothing is
+  ACTIVE and 1 when something is. A status counts only when it opens its own line, so a mention of
+  another run's entry never starts or ends one. Callers check its exit status, not only its output.
+  Its full text is in the newest comment about it on
+  [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it from there and
+  check the hash.
 - **ChunkseeKit:** Xcode downloads it at the commit in
   `Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The project's
   version range also allows later 0.94 releases, so only that committed file holds the exact pin.
