@@ -2308,8 +2308,9 @@ AssetItem cuboids. The existing item renderer and caches therefore draw their in
 without an app-side shape table, item-ID catalog or special-renderer branch. Chest date choices
 use the static fallback. Unsupported game versions/models or missing skins retain the symbols.
 Synthetic 64x64 atlas tests distinguish chest top/lid/body/latch regions and the red shulker's
-turned top and upper/lower sides, including normal shared caching. No installed artwork is
-included in the app or test fixtures.
+turned top and upper/lower sides, including normal shared caching. A native check and a bounded
+rendering check of these pictures are still required: no record says either was done. No installed
+artwork is included in the app or test fixtures.
 
 Kit supplies the verified 26.3 shield geometry, translations used to separate colored-bed
 parts and, in 0.57.1, the half-turns used by the straw bed. They use the same item renderer, skin
