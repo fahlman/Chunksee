@@ -750,9 +750,14 @@ final class MapModel {
         let region = chunk.region
         guard let file = cached.flatMap({ $0.x == region.x && $0.z == region.z ? $0 : nil })
                 ?? (try? renderer.dimension.region(x: region.x, z: region.z)) ?? nil,
-              !Task.isCancelled,
-              let blocks = try? await renderer.topBlocks(in: file, localX: chunk.localX, localZ: chunk.localZ)
-        else { return nil }
+              !Task.isCancelled else { return nil }
+        // A chunk that isn't saved or can't be decoded is an answer too: no blocks. Otherwise every
+        // pointer move over it would read the whole region file again.
+        let blocks: [RegionTileRenderer.TopBlock?]
+        do {
+            blocks = try await renderer.topBlocks(in: file, localX: chunk.localX, localZ: chunk.localZ)
+                ?? Array(repeating: nil, count: 256)
+        } catch { return nil }
         var annotated = blocks
         if let library = renderer.gameData,
            let definitions = try? await library.blockDefinitions(for: Set(blocks.compactMap { $0?.id })) {
