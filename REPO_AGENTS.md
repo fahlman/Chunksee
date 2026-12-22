@@ -1856,30 +1856,8 @@ xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=m
 xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -destination 'platform=macOS' -configuration Release test ENABLE_TESTABILITY=YES
 ```
 
-Tools these commands and the hands-off runs need, where they are, and how to recover them:
-
-- **Xcode** (`xcodebuild`, `xcrun`, `swift`, `git`): `/Applications/Xcode.app`, selected with
-  `xcode-select -p`. If it's missing, reinstall the recorded Xcode from the App Store; Ryan
-  selects it with `sudo xcode-select -s /Applications/Xcode.app`. The Metal Toolchain's recovery
-  is under Toolchain.
-- **`open` and Finder:** `/usr/bin/open` and `/System/Library/CoreServices/Finder.app`, part of
-  macOS. They come back only with a macOS reinstall, which is Ryan's.
-- **`gh`:** `/opt/local/bin/gh`, from MacPorts (`port installed gh`). Recover with
-  `sudo port install gh`, which Ryan runs.
-- **Desktop check:** `frames523` with `/usr/bin/jq` (part of macOS):
-  `frames523 windows <WindowManager pid> | jq '[.windows[] | select(.title == "Fullscreen Backdrop" and .onScreen)] | length'`.
-  The tool is `~/Developer/Chunksee-runs/claude-523-impl-1/run-6/bin/frames523`. It is built from
-  the reviewed `~/Developer/Chunksee-runs/claude-523-impl-1/frames523.swift` (SHA-256
-  `cc6717e1906f5dcb6a3756ec5452df827c725a5e2ffa659a95c332cef6a60aa6`). If the tool is missing,
-  check the source's SHA-256, then rebuild it from `~/Developer/Chunksee-runs/claude-523-impl-1`:
-  `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o run-6/bin/frames523`.
-  If the source is missing or its hash differs, the desktop check can't run, and a run that
-  needs it doesn't start.
-- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
-  `f02e5aef1b2a2702ad5756f5e241b22f39fb125855240d2d2b5131ae5f213a31`). It exits 0 when nothing is
-  ACTIVE and 1 when something is. Callers check its exit status, not only its output. Its full
-  text is kept in [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it
-  from there and check the hash.
+The tools these commands and the hands-off runs' shared helpers need, where they are and how to
+recover them are in [Tools and where they live](#tools-and-where-they-live).
 
 Ryan requires Release for builds and launches unless he specifically requests Debug. The Codex
 Run action uses `script/build_and_run.sh`, which defaults to Release and quits through AppKit
@@ -2003,6 +1981,14 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
   from tests, the ordinary app target in Release, and the published Kit pin. The Developer ID
   export must retain the existing entitlements, pass notarization and all recorded signature,
   Gatekeeper and stapled-ticket checks before its zip is attached to a GitHub release.
+- **Release paths:** one path can publish Chunksee: a person or agent following RELEASING.md pushes
+  the tag and publishes the draft GitHub release. Someone with write access can also do both by hand
+  on GitHub. Nothing publishes automatically: on 2026-12-21 the repository had no workflow,
+  environment, tag or release, and this Mac had no launchd job, Claude scheduled task or Codex
+  automation for it. Other Macs and accounts weren't checked. So there is no switch to set, and a
+  written hold on #26 or by Ryan is what stops a release: check for one before the tag and again
+  before publishing. Whoever adds an automatic path adds its switch in the same change, as Ryan's
+  task, and records both here.
 - **Ryan's worlds:** Ryan's real worlds are in
   `~/Library/Application Support/minecraft/vanilla/release/saves/`. Agents may read them, but never
   edit one without Ryan's permission. Use a copy for anything that could write to a world or open
@@ -2040,6 +2026,81 @@ tests. Both actual checks must pass with the selected toolchain and pinned depen
 preserve and diagnose any failure. Setup status is an environment diagnostic, not evidence
 that the app builds or its tests pass.
 This setup does not change the project's Swift language mode or minimum macOS.
+
+### Tools and where they live
+
+This is the one list for the commands in this file, `script/build_and_run.sh`, RELEASING.md and the
+shared helpers for hands-off runs (the desktop check and the shared-Mac list). One run's own script
+may use other macOS commands. If a tool goes missing, recover it as shown. Ryan does any step that
+needs his password, a license prompt, his Apple ID, a GitHub sign-in or a signing key; agents never
+do those for him.
+
+- **Xcode 27.3** at `/Applications/Xcode.app`; `xcode-select -p` prints the selected copy. It
+  provides `xcodebuild`, `xcrun`, `swift`, `swiftc`, `git`, `lldb` and `python3` through commands
+  in `/usr/bin`, and `notarytool` and `stapler` through `xcrun`. Recover: reinstall the recorded
+  version from the Mac App Store, open it once, then
+  `sudo xcode-select -s /Applications/Xcode.app` (all Ryan's).
+- **Metal Toolchain:** the Xcode component described above. `xcrun --find metal` prints where it is
+  now; that path is a temporary mount, so don't record it. Recover it with the command above.
+- **macOS:**
+  - `/bin`: `bash`, `zsh`, `cp` and `mkdir`.
+  - `/usr/bin`: `cmp`, `codesign`, `curl`, `dirname`, `ditto`, `env`, `jq`, `log`, `mktemp`, `open`,
+    `plutil`, `security`, `shasum`, `sudo`, `sw_vers`, `tee` and `xcode-select`.
+  - `/usr/sbin`: `spctl`.
+  - `/System/Library/CoreServices/Finder.app`, which `open -a Finder` brings forward.
+
+  If one can't be found, check `PATH` first. If the file itself is gone, stop and tell Ryan:
+  repairing or reinstalling macOS is his.
+- **GitHub CLI:** `/opt/local/bin/gh`, from MacPorts, signed in through `~/.config/gh/hosts.yml`.
+  Recover: `sudo port install gh`, then `gh auth login` (both Ryan's).
+- **MacPorts:** `/opt/local/bin/port`, which installs `gh`. Recover: Ryan reinstalls MacPorts for
+  this macOS from [macports.org](https://www.macports.org/install.php).
+- **Desktop check:** `frames523` with `/usr/bin/jq` (part of macOS):
+  `frames523 windows <WindowManager pid> | jq '[.windows[] | select(.title == "Fullscreen Backdrop" and .onScreen)] | length'`.
+  The tool is `~/Developer/Chunksee-runs/claude-523-impl-1/run-6/bin/frames523`. It is built from
+  the reviewed `~/Developer/Chunksee-runs/claude-523-impl-1/frames523.swift` (SHA-256
+  `cc6717e1906f5dcb6a3756ec5452df827c725a5e2ffa659a95c332cef6a60aa6`). If the tool is missing,
+  check the source's SHA-256, then rebuild it from `~/Developer/Chunksee-runs/claude-523-impl-1`:
+  `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o run-6/bin/frames523`.
+  If the source is missing or its hash differs, the desktop check can't run, and a run that
+  needs it doesn't start.
+- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
+  `f02e5aef1b2a2702ad5756f5e241b22f39fb125855240d2d2b5131ae5f213a31`). It exits 0 when nothing is
+  ACTIVE and 1 when something is. Callers check its exit status, not only its output. Its full
+  text is kept in [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it
+  from there and check the hash.
+- **ChunkseeKit:** Xcode downloads it at the commit in
+  `Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The project's
+  version range also allows later 0.94 releases, so only that committed file holds the exact pin.
+  To recover a missing or broken download:
+  1. Check that the file is there and that the commit, the index and the working copy all hold the
+     same version. Both commands must succeed and print one identical hash, three times in all:
+
+     ```sh
+     lockfile=Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+     git rev-parse "HEAD:$lockfile" ":$lockfile" && git hash-object "$lockfile"
+     ```
+
+  2. Run `xcodebuild -project Chunksee.xcodeproj -scheme Chunksee -derivedDataPath <folder> -onlyUsePackageVersionsFromResolvedFile -resolvePackageDependencies`.
+     Never leave out `-onlyUsePackageVersionsFromResolvedFile`: without it, Xcode may pick a later
+     release.
+  3. Repeat step 1; the hash must be the one it printed before. Then check that
+     `git -C <folder>/SourcePackages/checkouts/ChunkseeKit rev-parse HEAD` prints the file's
+     `revision`.
+
+  If the file is missing or changed, or any step fails, stop and don't build from that download.
+  These steps recover only the download: never restore, edit, stage or delete the file as part of
+  them, because that could erase someone's work. Whoever owns the working copy decides what to do
+  with it. Never change the pin or use a local copy to get around a failed download.
+- **Development signing:** automatic, for team `PUT2KYMV2W`, with the certificate in Ryan's login
+  keychain. Recover: Ryan signs in to his Apple ID in Xcode's Accounts settings.
+- **Release signing:** the Developer ID Application certificate for the same team and the
+  `chunksee-notary` notarization profile, both in Ryan's login keychain. RELEASING.md says how each
+  is checked. Only Ryan restores them. On 2026-12-09 the certificate was there and the profile
+  hadn't been saved yet (#26).
+- **Push check:** `.git/hooks/pre-push` in Ryan's clone, which its worktrees share. It isn't tracked,
+  and it stops a push that would publish a protected player name. It runs no builds. If it's
+  missing, don't push: tell Ryan.
 
 The sidebar's width modifiers belong to the `NavigationSplitView` column root (the
 `ScrollViewReader`), not its nested `List`. The column opens at 220 points and its SwiftUI
