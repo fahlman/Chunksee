@@ -1576,8 +1576,9 @@ rows of Structures, Places, Creatures, Mobs and Biomes. Every heading shows its 
 their own inspector, is passed in as headings, never written as a second view. GroupedLocations is each
 section's immutable projection, built with the dimension's index: membership, counts and a nearest-first
 sort that runs off the main actor, only for an open group. An open group keeps its rows until a newer
-save's rows are ready. Because rows can arrive after a group finishes opening, revealing one waits until
-the group lists it. SidebarDisclosure reveals Saved Places and its Places ancestor for map-origin selection.
+save's rows are ready. Because rows can arrive after a group finishes opening, revealing one scrolls to
+the group's heading, since the native list prepares only what it shows, then waits until the group lists
+the row. SidebarDisclosure reveals Saved Places and its Places ancestor for map-origin selection.
 Its eye buttons and context menus share one SwiftUI VisibilityCommand,
 all using Show on Map/Hide on Map. SwiftUI's accessibilityActions exposes that same command as a
 named action; the visual eye is excluded from the combined label so a disclosure heading's

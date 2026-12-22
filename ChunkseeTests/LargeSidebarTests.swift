@@ -70,7 +70,7 @@ extension DocumentWindowTests {
             })
             try await layoutStep("reveal the last spawner of a closed group", window: window, action: {
                 session.selection.choose(.place(farthest.id))
-                session.selection.isInspectorShown = true
+                session.selection.revealSelectedRow()
             }, ready: {
                 let last = group.row + count
                 return sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count
@@ -93,6 +93,35 @@ extension DocumentWindowTests {
             })
             // The group never emptied while its new rows were prepared.
             #expect(rows.fewest == sidebar.collapsedRows + count)
+            #expect(session.selection.sidebarSelection == .place(farthest.id))
+        }
+    }
+
+    /// The native list prepares only the rows near its visible part, so a heading scrolled far away
+    /// can't prepare its group's rows until the sidebar goes there.
+    @Test func revealingARowWorksWhenItsGroupIsScrolledOutOfView() async throws {
+        let count = 300, savedCount = 100
+        try await withSpawnerSidebar(count: count) { sidebar in
+            let (session, window, outline) = (sidebar.session, sidebar.window, sidebar.outline)
+            let farthest = try #require(sidebar.markers.max {
+                hypot($0.position.x, $0.position.y) < hypot($1.position.x, $1.position.y)
+            })
+            // Saved searches are listed above every location group, under a heading of their own.
+            let collapsedRows = sidebar.collapsedRows + savedCount + 1, heading = sidebar.group.row + savedCount + 1
+            try await layoutStep("push the closed group out of view", window: window, action: {
+                for number in 0..<savedCount { session.savedSearches.add("no such thing \(number)") }
+            }, ready: {
+                outline.numberOfRows == collapsedRows && outline.rowView(atRow: heading, makeIfNecessary: false) == nil
+            })
+            try await layoutStep("reveal its last spawner", window: window, action: {
+                session.selection.choose(.place(farthest.id))
+                session.selection.revealSelectedRow()
+            }, ready: {
+                let last = heading + count
+                return outline.numberOfRows == collapsedRows + count && outline.selectedRow == last
+                    && outline.visibleRect.intersects(outline.rect(ofRow: last))
+            })
+            try requireVisibleWindow(window)
             #expect(session.selection.sidebarSelection == .place(farthest.id))
         }
     }

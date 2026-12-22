@@ -12,8 +12,7 @@ struct WorldView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var sidebarDisclosure = SidebarDisclosure()
-    /// A new request also reveals a selected row again after the user scrolls away or collapses it.
-    @State private var sidebarRevealID = UUID()
+    @State private var sidebarScroll: SidebarScroll?
     /// A revealed row whose location group may still be preparing its rows.
     @State private var awaitedSidebarRow: SidebarItem?
     @FocusState private var isSearchFocused: Bool
@@ -144,8 +143,12 @@ struct WorldView: View {
                         finishSidebarReveal(item)
                     }
                 }
-                .onChange(of: sidebarRevealID) {
-                    if let item = session.selection.sidebarSelection { proxy.scrollTo(item, anchor: .center) }
+                .onChange(of: sidebarScroll) {
+                    switch sidebarScroll?.target {
+                    case .row(let item)?: proxy.scrollTo(item, anchor: .center)
+                    case .heading(let id)?: proxy.scrollTo(id)
+                    case nil: break
+                    }
                 }
                 .contextMenu(forSelectionType: SidebarItem.self) { _ in } primaryAction: { items in
                     if let item = items.first { session.selection.choose(item) }
@@ -262,15 +265,21 @@ struct WorldView: View {
         // Expansion above the visible rows can preserve their scroll position. Reveal the
         // chosen row after that native adjustment, unless another action changed selection.
         guard !session.isClosed, session.selection.sidebarSelection == item else { return }
+        guard let heading = SidebarDisclosure.locationGroupHeading(of: item, in: session) else {
+            sidebarScroll = SidebarScroll(target: .row(item))
+            return
+        }
         // A location group reports the row once it's listed, which can be after it finishes opening.
-        if item.isInLocationGroup { awaitedSidebarRow = item } else { sidebarRevealID = UUID() }
+        // The list prepares only what it shows, so bring the group into view or it may never start.
+        awaitedSidebarRow = item
+        sidebarScroll = SidebarScroll(target: .heading(heading))
     }
 
     private func awaitedRowListed(_ item: SidebarItem) {
         guard awaitedSidebarRow == item else { return }
         awaitedSidebarRow = nil
         guard !session.isClosed, session.selection.sidebarSelection == item else { return }
-        sidebarRevealID = UUID()
+        sidebarScroll = SidebarScroll(target: .row(item))
     }
 
     private func sectionExpanded(_ section: SidebarSection) -> Binding<Bool> {
@@ -291,6 +300,20 @@ struct WorldView: View {
         }
     }
 
+}
+
+/// One request to scroll the sidebar. Each is new, so a row the user scrolled away from or collapsed
+/// can be revealed again.
+private struct SidebarScroll: Equatable {
+    enum Target {
+        case row(SidebarItem)
+        case heading(any Hashable & Sendable)
+    }
+
+    private let id = UUID()
+    let target: Target
+
+    static func == (first: Self, second: Self) -> Bool { first.id == second.id }
 }
 
 /// The native window query stays at the inspector boundary; SelectionModel owns visibility.

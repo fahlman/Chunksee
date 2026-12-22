@@ -102,7 +102,8 @@ private struct LocationGroup<GroupID: Hashable & Sendable, Marker: MapLayerMarke
     var body: some View {
         let request = isExpanded ? Request(revision: locations.revision, origin: session.presentation.spawnPoint) : nil
         let rows = loaded?.rows ?? []
-        let listedRow = awaitedRow.flatMap { awaited in rows.contains { $0.id == awaited } ? awaited : nil }
+        // Rows kept from an older save don't count: the new ones can still push the row out of view.
+        let listedRow = loaded?.request == request ? awaitedRow.flatMap { awaited in rows.contains { $0.id == awaited } ? awaited : nil } : nil
         DisclosureGroup(isExpanded: $isExpanded) {
             // The collection owns the same identity used by selection and scrolling.
             // An inner .id adds a dynamic row-list transformation for every marker.
