@@ -602,7 +602,7 @@ version invalidates older scan envelopes.
 | `MapImage.swift`, `MapImageExport.swift`, `MapExportPlan.swift`, `MapExportModel.swift`, `MapExportView.swift` | Shared image rasterization/PNG encoding, checked area/scale planning, one dimension's cancellable image request, and native Copy/Share options |
 | `BlockColors.swift` | Block ID → map color |
 | `Structures.swift` | Native structure groups, marker geometry, names, icons, colors and default visibility |
-| `Places.swift` | Native place groups and markers, plus portal link status/return warnings (grouping, linking and round-trip rules from ChunkseeKit's `PointOfInterest` and `NetherPortal`) |
+| `Places.swift` | Native place groups and markers, one catalog of a dimension's places for the map and the sidebar, plus portal link status/return warnings (grouping, linking and round-trip rules from ChunkseeKit's `PointOfInterest` and `NetherPortal`) |
 | `WorldSearch.swift`, `RegionIndex.swift` | Native region projections and shared dimension-index adoption; app result presentation/search over the world snapshot |
 | `SearchModel.swift`, `WorldQueryStore.swift` | Independent per-dimension search controls, saved-query commands and the shared sidebar/map result projection; WorldQueryStore owns the world's typed and saved query publications |
 | `WorldBlockCountStore.swift`, `BlockCountCache.swift`, `Blocks.swift` | Shared terrain-only count scheduling and persisted coverage, captured per-window block-search origins, and Kit-owned group aliases; palette rules and distance ordering remain in Kit |
@@ -643,7 +643,8 @@ version invalidates older scan envelopes.
 | `ContentView.swift`, `MapView.swift` | SwiftUI views; ContentView's small AppKit attachment projects native tab selection at the inspector and checks its owning window for presentation writes (see SelectionModel) |
 | `Creatures.swift`, `PetDetails.swift` | Native creature inspector and pet appearance/collar rows, using GameNames and shared health/equipment rows; applicability and data interpretation come from ChunkseeKit |
 | `PlayerDetails.swift`, `PlayerStatus.swift`, `Equipment.swift`, `Health.swift`, `CountedText.swift`, `LinkedPets.swift` | Native player inspector, shared creature/player health and equipment rows, native fractional heart/block unit wording and counted sidebar headings, saved effect duration presentation, and links to this world's pets by owner UUID; parsing/calculation belongs in ChunkseeKit |
-| `MobTypes.swift`, `MobGroups.swift`, `MobLocationLabel.swift`, `ShoulderPets.swift` | Mob kinds with their saved appearances, sidebar groups and row symbols, the inspector's details and map choices for a kind, and parrots carried by a player |
+| `GroupedLocations.swift`, `LocationGroups.swift` | One sidebar section's locations by group, with their counts and order; and the one view of group headings and location rows that Structures, Places, Creatures, Mobs and Biomes share |
+| `MobTypes.swift`, `MobTypeDetails.swift`, `MobLocationLabel.swift`, `ShoulderPets.swift` | Mob kinds with their saved appearances, the inspector's details and map choices for a kind, a mob's sidebar row and symbol, and parrots carried by a player |
 | `Storage.swift`, `ItemLabel.swift`, `InspectorHeading.swift` | The table of stored items; one item picture and label with its symbol fallback, and rechecking the game files and language when a document becomes active; and the heading every information panel shares |
 | `SavedGroupVisibility.swift`, `SidebarReselection.swift` | Saving and restoring which structure, place and creature groups a dimension shows, with the group's own default for a choice that wasn't saved (`isShownByDefault` in `Structures.swift`, `Places.swift` and `Creatures.swift`); and the action for clicking a row that's already selected |
 | `TestHost.swift` | The test host’s app, which opens a document only when a test supplies its isolated one |
@@ -1540,10 +1541,11 @@ rows of Structures, Places, Creatures, Mobs and Biomes. Every heading shows its 
 (Ryan, 2026-11-19, #33). What only one section has, such as biomes with a count of 0 or mob types with
 their own inspector, is passed in as headings, never written as a second view. GroupedLocations is each
 section's immutable projection, built with the dimension's index: membership, counts and a nearest-first
-sort that runs off the main actor, only for an open group. An open group keeps its rows until a newer
-save's rows are ready. Because rows can arrive after a group finishes opening, revealing one scrolls to
-the group's heading, since the native list prepares only what it shows, then waits until the group lists
-the row. SidebarDisclosure reveals Saved Places and its Places ancestor for map-origin selection.
+sort that runs off the main actor, only for an open group, with equal distances in ID order. An open
+group keeps its rows until a newer save's rows are ready. Because rows can arrive after a group finishes
+opening, revealing one scrolls to the group's heading, since the native list prepares only what it shows,
+then waits until the group lists the row. SidebarDisclosure reveals Saved Places and its Places ancestor
+for map-origin selection.
 Its eye buttons and context menus share one SwiftUI VisibilityCommand,
 all using Show on Map/Hide on Map. SwiftUI's accessibilityActions exposes that same command as a
 named action; the visual eye is excluded from the combined label so a disclosure heading's
