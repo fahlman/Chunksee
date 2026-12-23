@@ -70,7 +70,7 @@ extension DocumentWindowTests {
             })
             try await layoutStep("reveal the last spawner of a closed group", window: window, action: {
                 session.selection.choose(.place(farthest.id))
-                session.selection.revealSelectedRow()
+                session.selection.isInspectorShown = true
             }, ready: {
                 let last = group.row + count
                 return sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count
@@ -97,6 +97,36 @@ extension DocumentWindowTests {
         }
     }
 
+    /// The rows are already listed, so the sidebar goes straight to the new one. Readiness is checked each time
+    /// the window has drawn, so a heading that shows on the way is a jump someone could see.
+    @Test func revealingAnotherRowOfAnOpenGroupDoesNotShowItsHeadingOnTheWay() async throws {
+        let count = 2_000
+        try await withSpawnerSidebar(count: count) { sidebar in
+            let (session, window, outline, group) = (sidebar.session, sidebar.window, sidebar.outline, sidebar.group)
+            func shows(_ row: Int) -> Bool { outline.visibleRect.intersects(outline.rect(ofRow: row)) }
+            try await layoutStep("open the group", window: window, action: {
+                group.cell.performClick(group.view)
+            }, ready: { sidebar.isGroupOpen && outline.numberOfRows == sidebar.collapsedRows + count })
+            try await layoutStep("scroll to the end of the open group", window: window, action: {
+                outline.scrollRowToVisible(group.row + count)
+            }, ready: { shows(group.row + count) && !shows(group.row) })
+            try requireVisibleWindow(window)
+
+            // Far from both the visible rows and the heading.
+            let order = try await session.presentation.selectedIndex.placeCatalog.byGroup.nearest(.spawner, to: .zero)
+            let chosen = count / 2, headingShown = SidebarHeadingWatch()
+            try await layoutStep("reveal another spawner of the open group", window: window, action: {
+                session.selection.choose(.place(order[chosen].id))
+                session.selection.isInspectorShown = true
+            }, ready: {
+                headingShown.wasSeen = headingShown.wasSeen || shows(group.row)
+                return outline.selectedRow == group.row + 1 + chosen && shows(group.row + 1 + chosen)
+            })
+            try requireVisibleWindow(window)
+            #expect(!headingShown.wasSeen, "The sidebar showed the group's heading before the chosen row")
+        }
+    }
+
     /// The native list prepares only the rows near its visible part, so a heading scrolled far away
     /// can't prepare its group's rows until the sidebar goes there.
     @Test func revealingARowWorksWhenItsGroupIsScrolledOutOfView() async throws {
@@ -115,7 +145,7 @@ extension DocumentWindowTests {
             })
             try await layoutStep("reveal its last spawner", window: window, action: {
                 session.selection.choose(.place(farthest.id))
-                session.selection.revealSelectedRow()
+                session.selection.isInspectorShown = true
             }, ready: {
                 let last = heading + count
                 return outline.numberOfRows == collapsedRows + count && outline.selectedRow == last
@@ -265,6 +295,11 @@ extension DocumentWindowTests {
 /// The last unmet window-setup condition, kept so a setup timeout says which one it was.
 @MainActor private final class SidebarWindowCondition {
     var problem: String? = "not yet checked"
+}
+
+/// Whether the group's heading was on screen at any time while a step waited.
+@MainActor private final class SidebarHeadingWatch {
+    var wasSeen = false
 }
 
 /// The fewest rows the sidebar listed while a step waited.

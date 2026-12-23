@@ -279,8 +279,7 @@ final class SelectionModel {
         revealSelectedRow()
     }
 
-    /// Asks the sidebar to open the selected row's group and scroll to it.
-    func revealSelectedRow() {
+    private func revealSelectedRow() {
         guard let source, !source.isClosed, sidebarSelection != nil else { return }
         sidebarRevealRequest = UUID()
     }

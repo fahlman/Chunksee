@@ -22,13 +22,23 @@ import Testing
         #expect(GroupedLocations<PlaceGroup, PlaceMarker>().isEmpty)
     }
 
-    /// Two saves of the same places are still two snapshots, so an open group prepares its rows again.
-    @Test func equalDistancesKeepTheSnapshotsOrderAndEachSnapshotIsItsOwnRevision() async throws {
+    /// Not every section's locations arrive in a fixed order. Biome areas can change theirs with each save.
+    @Test func equalDistancesListInIDOrderHoweverTheSnapshotIsArranged() async throws {
         let stacked = [70, 12, 100].map { place("minecraft:home", x: 5, y: $0) }
-        let locations = GroupedLocations(stacked), again = GroupedLocations(stacked)
-        #expect(try await locations.nearest(stacked[0].group, to: .zero).map(\.id) == stacked.map(\.id))
+        let near = place("minecraft:home", x: 1)
+        let arrangements: [[PlaceMarker]] = [stacked + [near], [near] + stacked.reversed(), [stacked[1], near, stacked[2], stacked[0]]]
+        for arrangement in arrangements {
+            let ids = try await GroupedLocations(arrangement).nearest(near.group, to: .zero).map(\.id)
+            #expect(ids == [near.id] + stacked.map(\.id).sorted())
+        }
+    }
+
+    /// Two saves of the same places are still two snapshots, so an open group prepares its rows again.
+    @Test func eachSnapshotIsItsOwnRevisionAndACancelledSortStops() async throws {
+        let beds = [70, 12, 100].map { place("minecraft:home", x: 5, y: $0) }
+        let locations = GroupedLocations(beds), again = GroupedLocations(beds)
         #expect(locations.revision != again.revision)
-        let cancelled = Task { try await locations.nearest(stacked[0].group, to: .zero) }
+        let cancelled = Task { try await locations.nearest(beds[0].group, to: .zero) }
         cancelled.cancel()
         await #expect(throws: CancellationError.self) { try await cancelled.value }
     }

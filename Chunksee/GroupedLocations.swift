@@ -18,15 +18,17 @@ nonisolated struct GroupedLocations<GroupID: Hashable & Sendable, Marker: MapLay
     var groups: Set<GroupID> { Set(members.keys) }
     func count(_ group: GroupID) -> Int { members[group]?.count ?? 0 }
 
-    /// A group asks for its rows only once it's open. Sorting stays off the main actor, and equal
-    /// distances keep the snapshot's order, so a row doesn't jump between equal positions.
+    /// A group asks for its rows only once it's open. Sorting stays off the main actor. Rows at equal
+    /// distances are in ID order, so they keep their places even if a save lists them differently.
     @concurrent
     func nearest(_ group: GroupID, to origin: CGPoint) async throws -> [Marker] {
         try Task.checkCancellation()
         let ordered = (members[group] ?? []).map { offset in
             let position = markers[offset].position
             return (offset: offset, distance: hypot(position.x - origin.x, position.y - origin.y))
-        }.sorted { ($0.distance, $0.offset) < ($1.distance, $1.offset) }
+        }.sorted {
+            $0.distance == $1.distance ? markers[$0.offset].id < markers[$1.offset].id : $0.distance < $1.distance
+        }
         try Task.checkCancellation()
         return ordered.map { markers[$0.offset] }
     }
