@@ -33,9 +33,10 @@ in [the release issue](https://github.com/fahlman/Chunksee/issues/26).
 - The full source commit, tree, version/build, intended tag, Kit version and resolved commit.
 - Each included source PR's approvals and matching merge tree. Every contribution needs an approval,
   at the reviewed head, from the agent that didn't write it; an approval that met this when the PR
-  merged stays valid. Claude's release approval must name the final candidate commit and the checks.
-  If Claude prepared the candidate, that isn't an independent approval, so nothing is published
-  until Ryan names who gives it. Ryan's standing publishing approval in #26 applies after these
+  merged stays valid.
+- The release candidate's final approval. Claude prepares the candidate and Codex gives this
+  approval, which must name the final candidate commit and the checks. Ryan decided this on
+  2026-12-22. He still approves any publishing; his standing approval in #26 applies after these
   reviews.
 - Required Release build/test results for that commit, toolchain and dependencies. Reuse valid
   results; otherwise run the documented commands below. Record the first release's completed

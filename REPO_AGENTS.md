@@ -74,8 +74,8 @@ renamed (fahlman/Chunksee#75); earlier issues, PRs and commits use the old names
   Updates are manual. TestFlight (#4) is deferred and App Store (#3) stays on hold.
   Follow [RELEASING.md](RELEASING.md) for the exact archive, Developer ID export, notarization,
   verification and publication commands. Before publication, every contribution in each source PR
-  needs an approval from the agent that didn't write it, and Claude must approve the release
-  candidate. Agents never launch the release's real bundle ID.
+  needs an approval from the agent that didn't write it. Claude prepares the release candidate
+  and Codex gives its final approval. Agents never launch the release's real bundle ID.
 - **Signing owner:** Automatic signing with team `PUT2KYMV2W`, the same team as Euchre.
 - **Sandbox:** App Sandbox and hardened runtime are on.
 - **Entitlements:**
