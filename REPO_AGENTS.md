@@ -658,10 +658,14 @@ The opening action captures only `openDocument`, so a view never keeps its own d
 An initial read or apply failure is also published to its document, without swallowing the native error.
 Both paths use the same failure guard. SwiftUI can retain a restored window after rejecting its read;
 that window shows the read explanation
-and a Close button instead of indefinite progress. Closing it allows the usual fresh native opening
-after the world folder supplies access. The existing apply generation and current document URL reject
+and a Close button instead of indefinite progress. In the restoration traced for Chunksee#12, macOS
+didn't read such a window again once access existed. So while it is shown, it reads itself once more
+each time its own world's folder is opened (`WorldFolders.worldOpened`), sharing the read of that
+world's other windows. Closing it and opening the dimension afresh also works. If another window's
+reread replaces a shared read, documents still opening take the newer read's result.
+The existing apply generation and current document URL reject
 retired failures; cancellation does not publish an error, and loaded sessions keep their contents.
-This does not automatically retry retained failed documents or replace native document ownership.
+Native document ownership is unchanged.
 Native window and tab titles use `DimensionPresentation.dimensionName(_:)`, the same localized,
 collision-safe name as the menus. URL-based DocumentGroup in macOS 27 retains folder titles
 with navigationTitle at the document root, split-view root or map detail (verified in Release).

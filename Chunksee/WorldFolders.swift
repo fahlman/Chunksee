@@ -1,9 +1,10 @@
 import Foundation
+import Observation
 import Synchronization
 
 /// The user's world bookmarks own persistent identity as well as read-only access. Resolving a
 /// bookmark follows a folder move; a separately opened copy receives a different identity.
-nonisolated final class WorldFolders: Sendable {
+nonisolated final class WorldFolders: Observable, Sendable {
     struct Folder: Sendable {
         let id: UUID
         let url: URL
@@ -22,6 +23,33 @@ nonisolated final class WorldFolders: Sendable {
     nonisolated(unsafe) private let defaults: UserDefaults
     private let lock = Mutex(())
     private static let key = "worldFolderBookmarks"
+    private let observers = ObservationRegistrar()
+
+    /// A world folder opened since launch: its turn among all of them, and where the world is now.
+    private struct Opening {
+        var turn: Int
+        var path: String
+    }
+    private let openings = Mutex<(count: Int, worlds: [UUID: Opening])>((0, [:]))
+
+    /// Counts every world folder opened since launch. A window whose read failed watches this.
+    var openedCount: Int {
+        observers.access(self, keyPath: \.openedCount)
+        return openings.withLock { $0.count }
+    }
+
+    /// The world that contains `url`, if its own folder was opened after the first `count` openings.
+    /// Openings of other worlds are ruled out by path alone, so they resolve no bookmark.
+    @concurrent
+    func worldOpened(after count: Int, containing url: URL) async -> (folder: Folder, turn: Int)? {
+        let path = url.resolvingSymlinksInPath().path
+        guard openings.withLock({ $0.worlds.values.contains { $0.turn > count && Self.folder($0.path, contains: path) } }),
+              let folder = world(containing: url),
+              let turn = openings.withLock({ $0.worlds[folder.id]?.turn }), turn > count else { return nil }
+        return (folder, turn)
+    }
+
+    private static func folder(_ parent: String, contains path: String) -> Bool { path.hasPrefix(parent + "/") }
 
     init(defaults: UserDefaults) { self.defaults = defaults }
 
@@ -30,7 +58,7 @@ nonisolated final class WorldFolders: Sendable {
     func remember(_ world: URL) throws -> Folder {
         let bookmark = try world.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
         let path = world.resolvingSymlinksInPath().path
-        return lock.withLock { _ in
+        let folder = lock.withLock { _ in
             var records = resolved()
             let index: Int
             if let existing = records.firstIndex(where: { $0.url?.resolvingSymlinksInPath().path == path }) {
@@ -44,6 +72,14 @@ nonisolated final class WorldFolders: Sendable {
             let record = records[index].record
             return Folder(id: record.id, url: world)
         }
+        // Count first: this runs off the main actor, so an observer told beforehand could read
+        // the old count and never look again.
+        openings.withLock {
+            $0.count += 1
+            $0.worlds[folder.id] = Opening(turn: $0.count, path: path)
+        }
+        observers.withMutation(of: self, keyPath: \.openedCount) {}
+        return folder
     }
 
     /// The longest containing world wins when folders are nested. Keep temporarily unavailable
@@ -58,7 +94,8 @@ nonisolated final class WorldFolders: Sendable {
             for (record, url) in records {
                 guard let url else { continue }
                 let parent = url.resolvingSymlinksInPath().path
-                guard path.hasPrefix(parent + "/"), parent.count > parentLength else { continue }
+                openings.withLock { $0.worlds[record.id]?.path = parent }   // bookmarks follow a moved world
+                guard Self.folder(parent, contains: path), parent.count > parentLength else { continue }
                 found = Folder(id: record.id, url: url)
                 parentLength = parent.count
             }
