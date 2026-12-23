@@ -1905,7 +1905,7 @@ before rebuilding and opening the new bundle. `--debug` explicitly selects Debug
     their windows can stay off the active Space and the visibility checks fail. Such a run
     switches the screen to the desktop first, the same as clicking Finder in the Dock. Its rules:
     - The agent starts it by hand. It doesn't wait for conditions on a timer. It starts only in a
-      slot booked on AgentGuidelines#22 as exclusive and screen, after the booking's go, Ryan's
+      slot booked on the shared-Mac list as exclusive and screen, after the booking's go, Ryan's
       live answer that he is present, and the preceding slot's RELEASED.
     - Every preflight check passes and its ACTIVE post reads back before anything on screen
       changes. RELEASED is posted and read back on every exit after ACTIVE.
@@ -2025,13 +2025,13 @@ do those for him.
   `swiftc -swift-version 6 -O -target arm64-apple-macos27.0 -sdk $(xcrun --sdk macosx --show-sdk-path) frames523.swift -o run-6/bin/frames523`.
   If the source is missing or its hash differs, the desktop check can't run, and a run that
   needs it doesn't start.
-- **Shared-Mac list:** `~/Developer/Chunksee-runs/claude-tools/reservations.sh` (SHA-256
-  `60b3b6774e3b643738be6228ddb9b8b56688698fced7f251440a3341b4915263`). It exits 0 when nothing is
-  ACTIVE and 1 when something is. A status counts only when it opens its own line, so a mention of
-  another run's entry never starts or ends one. Callers check its exit status, not only its output.
-  Its full text is in the newest comment about it on
-  [#46](https://github.com/fahlman/Chunksee/pull/46). If it's missing, restore it from there and
-  check the hash.
+- **Shared-Mac list:** the command in
+  [The reservation list](https://github.com/fahlman/AgentGuidelines/blob/main/guides/workflows/measurements-and-shared-macs.md#the-reservation-list),
+  read from the installed guide,
+  `~/Developer/AgentGuidelines/guides/workflows/measurements-and-shared-macs.md`. That guide also
+  says which issue the list is, so nothing here does. It needs only `gh` and `/usr/bin/jq` (part
+  of macOS). If the installed guide is missing, Ryan's copy of AgentGuidelines has to be put back
+  first; an older copy may name a list that has closed.
 - **ChunkseeKit:** Xcode downloads it at the commit in
   `Chunksee.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The project's
   version range also allows later 0.94 releases, so only that committed file holds the exact pin.
