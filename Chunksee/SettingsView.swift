@@ -6,17 +6,22 @@ struct SettingsView: View {
     @Bindable var names: PlayerNames
     @State private var isChoosingFolder = false
 
+    private var folderText: String {
+        if let folder = names.minecraftFolder { return folder.path(percentEncoded: false) }
+        return names.minecraft.isFolderMissing ? String(localized: "Not available") : String(localized: "Not chosen")
+    }
+
     var body: some View {
         Form {
             Section {
                 LabeledContent("Minecraft Folder") {
                     VStack(alignment: .trailing, spacing: 6) {
-                        Text(names.minecraftFolder?.path(percentEncoded: false) ?? String(localized: "Not chosen"))
+                        Text(folderText)
                             .foregroundStyle(names.minecraftFolder == nil ? .secondary : .primary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         HStack {
-                            if names.minecraftFolder != nil {
+                            if names.minecraftFolder != nil || names.minecraft.isFolderMissing {
                                 Button("Remove") { names.forgetMinecraftFolder() }
                             }
                             Button("Choose…") { isChoosingFolder = true }
@@ -44,6 +49,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
+        .onAppear { names.minecraft.findMissingFolder() }
         .fileImporter(isPresented: $isChoosingFolder, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
             Task { await names.chooseMinecraftFolder(url) }

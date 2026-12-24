@@ -1,3 +1,4 @@
+import AppKit
 import ChunkseeKit
 import Foundation
 import Observation
@@ -10,6 +11,8 @@ final class MinecraftResources {
     private struct Source {
         let generation = UUID()
         let access: WorldReadAccess?
+        /// A folder is saved but can't be found, for example because its disk is disconnected.
+        var isMissing = false
         let libraries = GameResourceLibraries()
     }
 
@@ -22,33 +25,56 @@ final class MinecraftResources {
         }
     }
     var folder: URL? { access?.url }
+    var isFolderMissing: Bool { source.isMissing }
     var access: WorldReadAccess? { source.access }
     private let defaults: UserDefaults
     private let work = BackgroundWork()
     @ObservationIgnored private lazy var reads = work.makeScope()
+    /// SwiftUI doesn't report disks being connected or removed, so this asks AppKit.
+    @ObservationIgnored private var diskWatch: [NotificationCenter.ObservationToken] = []
     private static let bookmarkKey = "minecraftFolderBookmark"
     private static let artworkKey = "usesGameArtwork"
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         usesGameArtwork = defaults.object(forKey: Self.artworkKey) as? Bool ?? true
+        let workspace = NSWorkspace.shared, center = workspace.notificationCenter
+        diskWatch = [
+            center.addObserver(of: workspace, for: .didMountVolume) { [weak self] _ in self?.findMissingFolder() },
+            center.addObserver(of: workspace, for: .didUnmountVolume) { [weak self] message in self?.diskRemoved(message.volumeURL) },
+        ]
         guard let data = defaults.data(forKey: Self.bookmarkKey) else { return }
-        var stale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
-                                relativeTo: nil, bookmarkDataIsStale: &stale) else {
-            defaults.removeObject(forKey: Self.bookmarkKey)
-            return
-        }
-        source = Source(access: WorldReadAccess(url))
+        // Keep a bookmark that can't be resolved, as WorldFolders does: the disk may only be
+        // disconnected. Only the user's own Remove or a new choice ends it.
+        let access = openSaved(data)
+        source = Source(access: access, isMissing: access == nil)
+    }
+
+    /// Looks again for a saved folder that couldn't be found, once a disk is connected or Settings opens.
+    func findMissingFolder() {
+        guard isFolderMissing, let data = defaults.data(forKey: Self.bookmarkKey), let access = openSaved(data) else { return }
+        replaceSource(access)
+    }
+
+    /// Access to a folder ends with its disk, so the folder is opened again when the disk returns.
+    func diskRemoved(_ disk: URL) {
+        guard let folder, folder.pathComponents.starts(with: disk.pathComponents) else { return }
+        replaceSource(nil, isMissing: true)
+    }
+
+    private func openSaved(_ bookmark: Data) -> WorldReadAccess? {
+        // Looking must not connect a disk: it happens at launch and in Settings, and could hold up the window.
+        guard let saved = FolderBookmark.resolve(bookmark, connectingItsDisk: false) else { return nil }
+        let access = WorldReadAccess(saved.url)
+        if saved.isStale, let renewed = try? FolderBookmark.make(for: saved.url) { defaults.set(renewed, forKey: Self.bookmarkKey) }
+        return access
     }
 
     isolated deinit { work.close() }
 
     func choose(_ url: URL) {
         let access = WorldReadAccess(url)
-        let bookmark = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
-                                             includingResourceValuesForKeys: nil, relativeTo: nil)
-        defaults.set(bookmark, forKey: Self.bookmarkKey)
+        defaults.set(try? FolderBookmark.make(for: url), forKey: Self.bookmarkKey)
         replaceSource(access)
     }
 
@@ -57,7 +83,7 @@ final class MinecraftResources {
         replaceSource(nil)
     }
 
-    private func replaceSource(_ access: WorldReadAccess?) {
+    private func replaceSource(_ access: WorldReadAccess?, isMissing: Bool = false) {
         let previous = source
         reads.cancel()
         // Hidden native tabs may not run a view task when the generation changes. Retire all
@@ -66,7 +92,7 @@ final class MinecraftResources {
             await previous.libraries.close()
             withExtendedLifetime(previous.access) {}
         }
-        source = Source(access: access)
+        source = Source(access: access, isMissing: isMissing)
     }
 
     /// This is the only artwork-policy decision; the data handle exposes no artwork methods.

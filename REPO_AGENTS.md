@@ -2147,7 +2147,10 @@ These are derived app publications, with no new file reader or
 disk cache; ordinary player and region refreshes replace them.
 
 MinecraftResources owns the existing `minecraftFolderBookmark` and read-only access lease for both
-names and pictures. It restores existing choices without a second preference. Reads retain the
+names and pictures. It restores existing choices without a second preference. A saved folder
+that can't be found at launch, or whose disk is removed later, stays saved. Settings shows
+it as not available and can remove it; it is looked for again, without connecting its disk, when a
+disk is connected or Settings opens. `FolderBookmark` makes, resolves and renews bookmarks for it and for world folders. Reads retain the
 lease until completion; choosing/removing the folder cancels its asset scope and changes source
 generation so old results cannot publish. GameResourceLibraries enumerates installed jars and uses
 Kit's version metadata to select the newest declared release; if none is installed, it uses the

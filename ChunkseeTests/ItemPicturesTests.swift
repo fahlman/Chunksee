@@ -1,3 +1,4 @@
+import AppKit
 import ChunkseeKit
 import ChunkseeIndex
 import CoreGraphics
@@ -482,6 +483,92 @@ import UniformTypeIdentifiers
         await names.chooseMinecraftFolder(fixture.root)
         #expect(await names.minecraft.library() != nil)
         await names.minecraft.waitUntilIdle()
+    }
+
+    @Test func aMinecraftFolderThatIsMissingAtLaunchIsRememberedUntilItReturns() async throws {
+        let fixture = try ItemPictureFixture()
+        defer { fixture.remove() }
+        let defaults = TestDefaults.make(), away = fixture.root.appendingPathExtension("away")
+        defer { try? FileManager.default.removeItem(at: away) }
+        let chosen = MinecraftResources(defaults: defaults)
+        chosen.choose(fixture.root)
+        await chosen.waitUntilIdle()
+        // Copy and delete rather than move, because a bookmark follows a moved folder.
+        try FileManager.default.copyItem(at: fixture.root, to: away)
+        try FileManager.default.removeItem(at: fixture.root)
+        let missing = MinecraftResources(defaults: defaults)
+        #expect(missing.folder == nil && missing.isFolderMissing)
+        // Another disk was connected; the folder is still away.
+        missing.findMissingFolder()
+        #expect(missing.folder == nil && missing.isFolderMissing)
+
+        try FileManager.default.copyItem(at: away, to: fixture.root)
+        let relaunched = MinecraftResources(defaults: defaults)
+        #expect(relaunched.folder?.standardizedFileURL == fixture.root.standardizedFileURL && !relaunched.isFolderMissing)
+        // The running app finds it when macOS says a disk was connected.
+        let generation = missing.generation, workspace = NSWorkspace.shared
+        workspace.notificationCenter.post(name: NSWorkspace.didMountNotification, object: workspace,
+                                          userInfo: [NSWorkspace.volumeURLUserInfoKey: fixture.root,
+                                                     NSWorkspace.localizedVolumeNameUserInfoKey: "Minecraft"])
+        for await _ in Observations<Void, Never>.untilFinished({
+            missing.isFolderMissing ? .next(()) : .finish
+        }) {}
+        #expect(missing.folder?.standardizedFileURL == fixture.root.standardizedFileURL)
+        #expect(missing.generation != generation)
+        #expect(await missing.library() != nil)
+        for resources in [missing, relaunched] { await resources.waitUntilIdle() }
+    }
+
+    @Test func aMinecraftFolderFollowsItsDiskWhileTheAppRuns() async throws {
+        let fixture = try ItemPictureFixture()
+        defer { fixture.remove() }
+        let away = fixture.root.appendingPathExtension("away")
+        defer { try? FileManager.default.removeItem(at: away) }
+        let resources = MinecraftResources(defaults: TestDefaults.make())
+        resources.choose(fixture.root)
+        #expect(await resources.library() != nil)
+        // Another disk's name can start the same way.
+        resources.diskRemoved(away)
+        #expect(resources.folder == fixture.root && !resources.isFolderMissing)
+
+        // The folder leaves and returns twice, because finding it once must not end the watch.
+        let workspace = NSWorkspace.shared
+        func post(_ name: Notification.Name, _ disk: URL) {
+            workspace.notificationCenter.post(name: name, object: workspace, userInfo: [
+                NSWorkspace.volumeURLUserInfoKey: disk, NSWorkspace.localizedVolumeNameUserInfoKey: "Minecraft"])
+        }
+        for _ in 0..<2 {
+            let disk = try #require(resources.folder)
+            try FileManager.default.copyItem(at: fixture.root, to: away)
+            try FileManager.default.removeItem(at: fixture.root)
+            post(NSWorkspace.didUnmountNotification, disk)
+            for await _ in Observations<Void, Never>.untilFinished({ resources.isFolderMissing ? .finish : .next(()) }) {}
+            #expect(resources.folder == nil)
+            #expect(await resources.library() == nil)
+            try FileManager.default.moveItem(at: away, to: fixture.root)
+            post(NSWorkspace.didMountNotification, disk)
+            for await _ in Observations<Void, Never>.untilFinished({ resources.isFolderMissing ? .next(()) : .finish }) {}
+            #expect(resources.folder?.standardizedFileURL == fixture.root.standardizedFileURL)
+            #expect(await resources.library() != nil)
+        }
+        await resources.waitUntilIdle()
+    }
+
+    @Test func aMissingMinecraftFolderCanBeRemoved() async throws {
+        let fixture = try ItemPictureFixture()
+        defer { fixture.remove() }
+        let defaults = TestDefaults.make()
+        let chosen = MinecraftResources(defaults: defaults)
+        chosen.choose(fixture.root)
+        await chosen.waitUntilIdle()
+        try FileManager.default.removeItem(at: fixture.root)
+        let missing = MinecraftResources(defaults: defaults)
+        #expect(missing.isFolderMissing)
+        missing.forget()
+        #expect(missing.folder == nil && !missing.isFolderMissing)
+        let relaunched = MinecraftResources(defaults: defaults)
+        #expect(relaunched.folder == nil && !relaunched.isFolderMissing)
+        await missing.waitUntilIdle()
     }
 
     @Test func librariesShareTheSelectedFileAndRetireWithPermission() async throws {
