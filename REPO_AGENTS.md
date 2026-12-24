@@ -1556,7 +1556,8 @@ acquire an invented Y. Maps retain their thumbnail, with the shared map symbol a
 Selection, visibility, menus and navigation remain outside this stateless label.
 
 Selected sidebar labels, including World Info and Storage, repeat SelectionModel.choose on an
-ordinary click, reopening hidden details for the selected row.
+ordinary click, reopening hidden details for the selected row. A Storage table row stays selected
+only while the search it started is in the search field, so the same item can be chosen again.
 The existing native List primary action supplies Return and double-click behavior.
 A single sidebar modifier-key observer leaves modified clicks to native
 selection, and player visibility buttons remain outside the label gesture. Map marker clicks

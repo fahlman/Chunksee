@@ -17,6 +17,11 @@ nonisolated struct StoredItem: Identifiable, Equatable, Sendable {
     var name: String
     var count: Int
     var containers: Int
+
+    /// The chosen item while the search still names it.
+    static func selection(_ id: ID?, in items: [Self], searchingFor text: String) -> ID? {
+        items.contains { $0.id == id && $0.name == text } ? id : nil
+    }
 }
 
 /// The inspector's storage summary for the selected dimension. Choosing an item searches for it,
@@ -52,9 +57,28 @@ struct StorageView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: selection) {
-            guard let id = selection, let item = items.first(where: { $0.id == id }) else { return }
-            session.search.text = item.name
-        }
+        .modifier(StoredItemSearch(search: session.search, items: items, selection: $selection))
+    }
+}
+
+/// Keeps the chosen row and the search field together. It has its own body, so typing in the search
+/// field doesn't rebuild and sort the table.
+private struct StoredItemSearch: ViewModifier {
+    let search: SearchModel
+    let items: [StoredItem]
+    @Binding var selection: StoredItem.ID?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: selection) {
+                guard let id = selection, let item = items.first(where: { $0.id == id }) else { return }
+                search.text = item.name
+            }
+            // A choice lasts as long as its search. Otherwise the row stays selected after the search
+            // is cleared, and choosing the same item again changes nothing. Compare the text as it is
+            // now: with fast arrow keys, the next choice can already have changed it again.
+            .onChange(of: search.text) {
+                selection = StoredItem.selection(selection, in: items, searchingFor: search.text)
+            }
     }
 }
