@@ -2,6 +2,7 @@ import ChunkseeKit
 import ChunkseeKitTestSupport
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 @testable import ChunkseeTestHost
 
@@ -90,6 +91,81 @@ import Testing
         await session.waitUntilClosed()
         names.minecraft.forget()
         await names.minecraft.waitUntilIdle()
+    }
+
+    @Test func stylesThatReadOtherGameFilesReadTheirOwnTopBlocks() async throws {
+        // The torch's model is empty in the game files, so only styles that use them look past it.
+        let fixture = try fixture(), root = try world([15: "minecraft:torch"], dimensionSettings: ["minecraft:overworld":
+            TestWorld.noiseDimension(type: .string("minecraft:overworld"), noise: .string("minecraft:overworld"))])
+        defer { fixture.remove(); try? FileManager.default.removeItem(at: root) }
+        let saved = try World(contentsOf: root), dimension = try #require(saved.dimension("overworld"))
+        let scale = try #require(MapHeightScale(settings: WorldDetails.read(saved).dimensionSettings[dimension.id]))
+        let assets = try fixture.library(), reads = Mutex<[MapStyle]>([])
+        let map = MapModel(definitions: { .init(context: .unknown, heightScale: scale) },
+            gameResources: { .init(data: assets.data, artwork: assets, biomeColors: nil) }, savedLighting: { nil },
+            nightLighting: { nil }, work: BackgroundWork(), world: .init(saved), dimension: dimension, center: CGPoint(x: 8, y: 8),
+            readTopBlocks: { chunk, renderer, cached in
+                reads.withLock { $0.append(renderer.style) }
+                return await MapModel.readTopBlocks(of: chunk, using: renderer, cached: cached)
+            })
+        defer { map.close() }
+        let point = CGPoint(x: 8, y: 8)
+        func shown(after style: MapStyle) async -> RegionTileRenderer.TopBlock? {
+            map.setStyle(style)
+            await map.waitForTopBlocks()
+            return map.topBlock(at: point)
+        }
+        map.loadTopBlocks(at: point)
+        await map.waitForTopBlocks()
+        #expect(map.topBlock(at: point)?.id == "test:ground" && map.topBlock(at: point)?.y == 12)
+        let height = await shown(after: .height)
+        #expect(height?.id == "minecraft:torch" && height?.y == 15)
+        let depth = await shown(after: .waterDepth)
+        #expect(depth?.id == "test:ground" && depth?.y == 12)
+        // Normal and Water Depth use the same files, so nothing is read again.
+        let normal = await shown(after: .normal)
+        #expect(normal == depth)
+        #expect(reads.withLock { $0 } == [.normal, .height, .waterDepth])
+    }
+
+    nonisolated enum GameFiles { case artwork, artworkOff, missing }
+
+    /// Height goes by block names. A switch to it keeps what's running where Normal does too.
+    @Test(.timeLimit(.minutes(1)), arguments: [GameFiles.artwork, .artworkOff, .missing])
+    func aStyleChangeDropsRunningReadsOnlyWhenItMeasuresBlocksAnotherWay(files: GameFiles) async throws {
+        let dropsReads = files == .artwork
+        let fixture = try fixture(), root = try world([15: "minecraft:torch"], dimensionSettings: ["minecraft:overworld":
+            TestWorld.noiseDimension(type: .string("minecraft:overworld"), noise: .string("minecraft:overworld"))])
+        defer { fixture.remove(); try? FileManager.default.removeItem(at: root) }
+        let saved = try World(contentsOf: root), dimension = try #require(saved.dimension("overworld"))
+        let file = try #require(try dimension.region(x: 0, z: 0))
+        let scale = try #require(MapHeightScale(settings: WorldDetails.read(saved).dimensionSettings[dimension.id]))
+        let assets = try fixture.library(), columns = AsyncReadGate<MapModel.TopBlockRead?>()
+        let resources = MapGameResources(data: files == .missing ? nil : assets.data,
+                                         artwork: files == .artwork ? assets : nil, biomeColors: nil)
+        let map = MapModel(definitions: { .init(context: .unknown, heightScale: scale) }, gameResources: { resources },
+            savedLighting: { nil }, nightLighting: { nil }, work: BackgroundWork(), world: .init(saved), dimension: dimension,
+            center: CGPoint(x: 8, y: 8),
+            readTopBlocks: { chunk, renderer, _ in await columns.read("\(renderer.style.rawValue) \(chunk.x)") })
+        defer { map.close() }
+        let old = RegionTileRenderer.TopBlock(id: "minecraft:stone", y: 40, waterDepth: 0)
+        let new = RegionTileRenderer.TopBlock(id: "minecraft:torch", y: 15, waterDepth: 0)
+        var copied: [Int?] = []
+        map.loadTopBlocks(at: CGPoint(x: 1, y: 1))
+        map.readTopBlock(at: CGPoint(x: 17, y: 1)) { copied.append($0?.y) }
+        await columns.waitForRequest("normal 0")
+        await columns.waitForRequest("normal 1")
+        map.setStyle(.height)
+        if dropsReads {
+            await columns.waitForRequest("height 0")
+            await columns.finish("height 0", with: (file, Array(repeating: new, count: 256)))
+        }
+        // The first style's answers arrive last.
+        for read in ["normal 0", "normal 1"] { await columns.finish(read, with: (file, Array(repeating: old, count: 256))) }
+        await map.waitForRenders()
+        #expect(map.topBlock(at: CGPoint(x: 1, y: 1)) == (dropsReads ? new : old))
+        #expect(copied == (dropsReads ? [] : [40]))
+        #expect(await columns.requested.count == (dropsReads ? 3 : 2))
     }
 
     @Test func buriedModelsAreReadOnlyWhenTheCutawayReachesThem() async throws {
@@ -308,11 +384,11 @@ import Testing
         #expect(columns.allSatisfy { $0?.y == 319 && $0?.layers.isEmpty == true })
     }
 
-    private func world(_ layers: [Int: String]) throws -> URL {
+    private func world(_ layers: [Int: String], dimensionSettings: [String: NBT] = [:]) throws -> URL {
         let palette = Array(Set(layers.values).union(["test:ground", "minecraft:air"])).sorted()
         return try TestWorld.make(chunks: [TestWorld.chunk(x: 0, z: 0, palette: palette, index: { _, y, _ in
             palette.firstIndex(of: layers[y] ?? (y <= 12 ? "test:ground" : "minecraft:air"))!
-        })])
+        })], dimensionSettings: dimensionSettings)
     }
 
     private func fixture() throws -> ItemPictureFixture {

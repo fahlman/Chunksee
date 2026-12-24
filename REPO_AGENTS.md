@@ -852,6 +852,9 @@ choice, while menus, legends, rendering and export use the shown style. Height r
 scale becomes available. Choosing Normal while it is the temporary fallback replaces the saved
 Height choice. A shown-style change cancels obsolete renders and clears
 pixels, while retaining the viewport, cutaway height, named columns and pending coordinate reads.
+Named columns and pending coordinate reads are dropped when the new style measures blocks with other
+game files (`RegionTileRenderer.coverageSource`), because the block a column shows can differ. Height
+measures with none.
 TileCache separates each style's Surface/latest-cutaway entries; Height keys include
 MapHeightScale's saved build bounds and optional sea level. Switching styles retains the other
 styles' cached tiles. No scan-cache change is needed.
@@ -1781,7 +1784,8 @@ is not the only distinction. The pointer and centered accessibility readout shar
 top-block cache and pending reads. Only Dark Spots requests a center read; moving, hiding, saving
 and closing cancel obsolete reads without cancelling another readout's interest in the same chunk.
 The accessibility value reports the center's dark/bright/unknown result as its column changes.
-Appearance-only changes preserve pending coordinate reads because the displayed height is unchanged.
+Appearance-only changes preserve pending coordinate reads because the displayed height is unchanged;
+a style change that changes `RegionTileRenderer.coverageSource` isn't one of them.
 
 ## Interface wording
 
@@ -2540,7 +2544,8 @@ cache; GameArtworkLibrary owns texture reads and measured pixel coverage. The ma
 both hits and misses, so retirement drains it before clearing the cache
 and retained readers cannot refill it. Coverage can take the material lock while holding its own
 lock; neither lock path awaits or calls back into the other owner. The source owner retires artwork
-before data. Region/readout publication checks both sources. Artwork changes also retire cached
+before data. Region/readout publication checks both sources. Artwork changes, and style changes
+that change `RegionTileRenderer.coverageSource`, also retire cached
 readouts because their highest visible layer can change; definitions and the world reader remain
 available. No-artwork scans remain synchronous. Overlay headers and layer
 material/height pairs stay in one compact little-endian buffer per chunk, both in memory and

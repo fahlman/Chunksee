@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-/// A dimension's terrain presentation. The scan and its selected column stay the same.
+/// A dimension's terrain presentation. Every style uses the same scan; Height gives it no game files.
 nonisolated enum MapStyle: String, CaseIterable, Sendable, Codable {
     case normal, height, waterDepth
 
