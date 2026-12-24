@@ -271,6 +271,7 @@ final class MapModel {
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     private func startQueued() {
+        guard !style.inputs.materialColors || gameResources.colorsReady else { return }
         while !isClosed, inFlight.count < regionConcurrency, !queue.isEmpty {
             let region = queue.removeFirst()
             guard let renderer = currentRenderer else { return }
@@ -954,7 +955,15 @@ final class MapModel {
             guard previous != current else { return }
             let readoutsChanged = previous.data != current.data || previous.artwork != current.artwork
             if readoutsChanged { model.resetTopBlockReads() }
-            if model.style.inputs.materialColors { model.reloadTiles() }
+            if model.style.inputs.materialColors {
+                if readoutsChanged || previous.colors != current.colors {
+                    model.reloadTiles()
+                } else {
+                    // Readiness alone changes scheduling, not the accepted drawing inputs.
+                    model.startQueued()
+                    model.updateLoadingState()
+                }
+            }
             if readoutsChanged { model.updateTopBlockReads() }
         }
     }
