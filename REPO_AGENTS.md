@@ -1794,7 +1794,8 @@ clear-night light check, not full spawnability. Missing, stale or unsupported fa
 TileCache stores optional status bytes, with separate on/off slots and rule identities.
 The map, legend and exports use red dots for dark areas and stripes for unknown light, so colour
 is not the only distinction. The pointer and centered accessibility readout share MapModel's
-top-block cache and pending reads. Only Dark Spots requests a center read; moving, hiding, saving
+top-block cache and pending reads. A chunk without readable terrain is kept there too, as no blocks,
+until its region changes. Only Dark Spots requests a center read; moving, hiding, saving
 and closing cancel obsolete reads without cancelling another readout's interest in the same chunk.
 The accessibility value reports the center's dark/bright/unknown result as its column changes.
 Appearance-only changes preserve pending coordinate reads because the displayed height is unchanged.

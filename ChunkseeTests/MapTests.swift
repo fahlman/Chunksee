@@ -3,6 +3,7 @@ import CoreServices
 import Foundation
 import ChunkseeKit
 import SwiftUI
+import Synchronization
 import Testing
 @testable import ChunkseeTestHost
 
@@ -694,6 +695,26 @@ import Testing
         map.regionsChanged([RegionPosition(x: 1, z: 0)])   // another region saved before the read ran
         await map.waitForTopBlocks()
         #expect(map.topBlock(at: CGPoint(x: 0.5, y: 0.5))?.id == "minecraft:sand")
+    }
+
+    @Test func aChunkWithoutTerrainIsReadOnceUntilItsRegionIsSaved() async throws {
+        let url = try world()   // chunk 0 only
+        defer { try? FileManager.default.removeItem(at: url) }
+        let reads = Mutex(0)   // of chunk 1
+        let map = try map(url, read: { chunk, renderer, cached in
+            if chunk.x == 1 { reads.withLock { $0 += 1 } }
+            return await MapModel.readTopBlocks(of: chunk, using: renderer, cached: cached)
+        })
+        defer { map.close() }
+        for x in [16.5, 17.5, 30.5] {   // the pointer moves within chunk 1, which isn't saved
+            map.loadTopBlocks(at: CGPoint(x: x, y: 0.5))
+            await map.waitForTopBlocks()
+            #expect(map.topBlock(at: CGPoint(x: x, y: 0.5)) == nil)
+        }
+        #expect(reads.withLock { $0 } == 1)
+        map.regionsChanged([RegionPosition(x: 0, z: 0)])   // the game may have added the chunk
+        await map.waitForTopBlocks()
+        #expect(reads.withLock { $0 } == 2)
     }
 
     @Test func aSaveUnderAStillPointerIsReadAgain() async throws {
