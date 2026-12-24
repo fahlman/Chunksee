@@ -495,7 +495,8 @@ snapshot. The snapshot supplies World Info, version notices, world/spawn present
 single-player labels, so these consumers do not keep separate opening values. Dimension-source
 changes retain only compatible borders; closure and replacement reject retired reads. Non-region
 notifications coalesce through the world's existing scheduling path without copying Kit's file
-discovery tables.
+discovery tables. WorldWatcher reports a notice marked MustScanSubDirs as the whole world folder,
+because macOS may have merged or dropped the changes behind it.
 
 Saved in-game maps have a separate WorldMapSnapshot through the shared RefreshLoader. Opening and refresh
 use Kit's readMapItems result: resolved values advance, unresolved IDs keep their previous map
