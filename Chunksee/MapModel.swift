@@ -57,6 +57,9 @@ final class MapModel {
     @ObservationIgnored private var detailSurfaces: [RegionPosition: RegionTileRenderer.DetailSurface] = [:]
     @ObservationIgnored private var detailAttempted: Set<ChunkPosition> = []
     @ObservationIgnored private var detailQueue: [ChunkPosition] = []
+    /// Chunks whose close-up picture was still waiting to be redrawn when another save came. They are
+    /// redrawn first, so frequent saves can't leave the ones farthest from the center behind.
+    @ObservationIgnored private var detailOverdue: Set<ChunkPosition> = []
     @ObservationIgnored private var detailJob: (chunk: ChunkPosition, id: UUID, task: Task<Void, Never>)?
     @ObservationIgnored private var detailRegionsWanted: Set<RegionPosition> = []
     @ObservationIgnored private var detailLoadsAttempted: Set<RegionPosition> = []
@@ -401,7 +404,7 @@ final class MapModel {
             shadowsNeedUpdate = true
         }
         if wantsFullResolution {
-            invalidateDetail(in: [region], keepingImages: false)
+            invalidateDetail(in: [region], keepingImages: wasStale)
             tiles[region] = CachedMapImage(key: tile.key, picture: tile.full)
             if viewport.scale >= MapDetailRenderer.minimumScale, visibleRegions.contains(region), gameArtwork != nil, style.inputs.detail {
                 detailSurfaces[region] = tile.detail.map { .init(key: tile.key.surface, surface: $0) }
@@ -506,10 +509,13 @@ final class MapModel {
         if !enabled {
             detailImages = [:]
             detailAttempted = []
+            detailOverdue = []
         }
         let visible = Set(detailSurfaces.flatMap { region, entry in
             MapDetailRenderer.visibleChunks(in: entry.surface, region: region, viewport: viewport, size: size)
         })
+        dropOutdatedDetail(redrawing: visible, in: size)
+        detailOverdue.formIntersection(detailImages.keys)
         let needed = gameArtwork == nil ? [] : visible.filter {
             !stale.contains($0.region) && !detailAttempted.contains($0)
         }
@@ -523,6 +529,8 @@ final class MapModel {
                 guard let origin = chunk.blockOrigin else { return .greatestFiniteMagnitude }
                 return hypot(CGFloat(origin.x) + 8 - center.x, CGFloat(origin.z) + 8 - center.y)
             }
+            let isFirstOverdue = detailOverdue.contains($0)
+            if isFirstOverdue != detailOverdue.contains($1) { return isFirstOverdue }
             let first = distance($0), second = distance($1)
             if first != second { return first < second }
             return $0.x == $1.x ? $0.z < $1.z : $0.x < $1.x
@@ -531,6 +539,21 @@ final class MapModel {
         startDetailLoad()
         startDetail()
         updateLoadingState()
+    }
+
+    /// After a save, a close-up picture stays over the new tile until its replacement is drawn, as
+    /// long as it's in view and will be drawn again. Any other must not outlive the terrain it shows.
+    private func dropOutdatedDetail(redrawing visible: Set<ChunkPosition>, in size: CGSize) {
+        let range = viewport.visibleChunkRange(in: size)
+        let dropped = detailImages.filter { chunk, image in
+            guard image.key.surface != tiles[chunk.region]?.key.surface, !visible.contains(chunk) else { return false }
+            guard let range, range.xs.contains(chunk.x), range.zs.contains(chunk.z) else { return true }
+            let isLoading = detailRegionsWanted.contains(chunk.region) && detailSurfaces[chunk.region] == nil
+                && !detailLoadsAttempted.contains(chunk.region)
+            return !isLoading && !stale.contains(chunk.region)
+        }
+        // Panning comes here too, and nothing should redraw when nothing changed.
+        if !dropped.isEmpty { detailImages = detailImages.filter { dropped[$0.key] == nil } }
     }
 
     private func startDetailLoad() {
@@ -593,6 +616,7 @@ final class MapModel {
             if !Task.isCancelled, self.currentRenderer?.accepts(key) == true, self.tiles[chunk.region]?.key.surface == key.surface {
                 self.detailImages[chunk] = image.map { CachedMapImage(key: key, picture: $0) }
                 self.detailAttempted.insert(chunk)
+                self.detailOverdue.remove(chunk)
                 self.trimDetailCache()
             }
             self.startDetail()
@@ -614,7 +638,13 @@ final class MapModel {
         }
         detailQueue.removeAll { regions.contains($0.region) }
         detailAttempted = detailAttempted.filter { !regions.contains($0.region) }
-        if !keepingImages { detailImages = detailImages.filter { !regions.contains($0.key.region) } }
+        if keepingImages {
+            for (chunk, image) in detailImages where regions.contains(chunk.region) && image.key.surface != tiles[chunk.region]?.key.surface {
+                detailOverdue.insert(chunk)
+            }
+        } else {
+            detailImages = detailImages.filter { !regions.contains($0.key.region) }
+        }
     }
 
     // MARK: Blocks for the pointer and centered accessibility readout
