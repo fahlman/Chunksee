@@ -75,8 +75,9 @@ Five of them come up often: old #469 is #9, #523 is #15, #568 is #26, #596 is #3
   The first release follows the foundation work and Ryan's test list, before Metal (#10).
   Updates are manual. TestFlight (#4) is deferred and App Store (#3) stays on hold.
   Follow [RELEASING.md](RELEASING.md) for the exact archive, Developer ID export, notarization,
-  verification and publication commands. Claude must approve each source PR and the release
-  candidate before publication. Agents never launch the release's real bundle ID.
+  verification and publication commands. Before publication, every contribution in each source PR
+  needs an approval from the agent that didn't write it. Claude prepares the release candidate
+  and Codex gives its final approval. Agents never launch the release's real bundle ID.
 - **Signing owner:** Automatic signing with team `PUT2KYMV2W`, the same team as Euchre.
 - **Sandbox:** App Sandbox and hardened runtime are on.
 - **Entitlements:**
@@ -282,8 +283,9 @@ belongs to the code that produces its output.
 ### Rebuilding steps
 
 Each step is split into independently reviewable, behavior-preserving PRs.
-- **Ownership:** Codex implements and merges after Claude's exact-head approval. Claude reviews and
-  does the in-app checks.
+- **Ownership:** by default Claude implements, does the in-app checks and merges after Codex's
+  exact-head approval, and Codex reviews. When a PR holds work by both, each reviews the other's
+  part at that head. Nobody approves their own work.
 - **Evidence for every PR:** tests on the real path, plus keyboard, accessibility and narrow-window
   checks when UI changes.
 - **Timing:** a paired copied-world comparison is required when the renderer or region reads

@@ -31,9 +31,13 @@ Use a clean, committed `main` checkout with the Kit pin already released. Record
 in [the release issue](https://github.com/fahlman/Chunksee/issues/26).
 
 - The full source commit, tree, version/build, intended tag, Kit version and resolved commit.
-- Each included source PR's Claude approval and matching merge tree. Claude's release approval
-  must name the final candidate commit and the checks. Ryan's standing publishing approval in
-  #26 applies after these reviews.
+- Each included source PR's approvals and matching merge tree. Every contribution needs an approval,
+  at the reviewed head, from the agent that didn't write it; an approval that met this when the PR
+  merged stays valid.
+- The release candidate's final approval. Claude prepares the candidate and Codex gives this
+  approval, which must name the final candidate commit and the checks. Ryan decided this on
+  2026-12-22. He still approves any publishing; his standing approval in #26 applies after these
+  reviews.
 - Required Release build/test results for that commit, toolchain and dependencies. Reuse valid
   results; otherwise run the documented commands below. Record the first release's completed
   foundation and Ryan's test list too. An archive alone is not the required test run.
