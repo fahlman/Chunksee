@@ -62,6 +62,15 @@ struct LocationLabel<Icon: View>: View {
     }
 }
 
+extension Binding {
+    /// Whether the set holds `element`; setting it adds or removes the element.
+    func contains<Element: Hashable & Sendable>(_ element: Element) -> Binding<Bool> where Value == Set<Element> {
+        Binding<Bool> { wrappedValue.contains(element) } set: {
+            if $0 { wrappedValue.insert(element) } else { wrappedValue.remove(element) }
+        }
+    }
+}
+
 /// Sidebar actions share a native icon/title row while keeping their Button or SettingsLink.
 struct SidebarActionRow<Content: View>: View {
     let help: LocalizedStringKey

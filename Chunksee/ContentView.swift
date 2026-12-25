@@ -12,8 +12,9 @@ struct WorldView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var sidebarDisclosure = SidebarDisclosure()
-    /// A new request also reveals a selected row again after the user scrolls away or collapses it.
-    @State private var sidebarRevealID = UUID()
+    @State private var sidebarScroll: SidebarScroll?
+    /// A revealed row whose location group may still be preparing its rows.
+    @State private var awaitedSidebarRow: SidebarItem?
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isSidebarFocused: Bool
     @State private var sidebarModifiers: EventModifiers = []
@@ -69,38 +70,38 @@ struct WorldView: View {
                     let index = session.presentation.selectedIndex
                     if !index.structures.isEmpty {
                         Section("Structures", isExpanded: sectionExpanded(.structures)) {
-                            LayerGroups(session: session, markers: index.structures, origin: session.presentation.spawnPoint,
-                                        shown: $session.visibility.structures, item: { SidebarItem.structure($0.id) },
-                                        expandedGroups: $sidebarDisclosure.structures)
+                            LocationGroups(session: session, locations: index.structuresByGroup,
+                                           shown: $session.visibility.structures, expanded: $sidebarDisclosure.structures,
+                                           awaitedRow: awaitedSidebarRow, rowListed: awaitedRowListed) { .structure($0.id) }
                         }
                     }
                     Section("Places", isExpanded: sectionExpanded(.places)) {
                         SavedPlacesGroup(session: session, isExpanded: $sidebarDisclosure.showsSavedPlaces)
-                        LayerGroups(session: session, markers: index.places, origin: session.presentation.spawnPoint,
-                                    shown: $session.visibility.places, item: { SidebarItem.place($0.id) },
-                                    expandedGroups: $sidebarDisclosure.places)
+                        LocationGroups(session: session, locations: index.placeCatalog.byGroup,
+                                       shown: $session.visibility.places, expanded: $sidebarDisclosure.places,
+                                       awaitedRow: awaitedSidebarRow, rowListed: awaitedRowListed) { .place($0.id) }
                     }
-                    if index.mobTypes.hasSpecialCreatures {
+                    if !index.mobTypes.special.isEmpty {
                         Section("Creatures", isExpanded: sectionExpanded(.creatures)) {
-                            LayerGroups(session: session, markers: index.mobTypes.specialCreatures, origin: session.presentation.spawnPoint,
-                                        shown: $session.visibility.creatures, item: { SidebarItem.creature($0.id) },
-                                        expandedGroups: $sidebarDisclosure.creatures)
+                            LocationGroups(session: session, locations: index.mobTypes.special,
+                                           shown: $session.visibility.creatures, expanded: $sidebarDisclosure.creatures,
+                                           awaitedRow: awaitedSidebarRow, rowListed: awaitedRowListed) { .creature($0.id) }
                         }
                     }
                     if !index.mobTypes.kinds.isEmpty {
                         Section("Mobs", isExpanded: sectionExpanded(.mobs)) {
-                            MobGroups(session: session, catalog: index.mobTypes, expanded: $sidebarDisclosure.mobTypes) {
-                                if case .mobCreature? = session.selection.sidebarSelection,
-                                   let item = session.selection.sidebarSelection { finishSidebarReveal(item) }
-                            }
+                            LocationGroups(session: session, mobs: index.mobTypes,
+                                           shown: $session.visibility.mobTypes, expanded: $sidebarDisclosure.mobTypes,
+                                           awaitedRow: awaitedSidebarRow, rowListed: awaitedRowListed)
                         }
                     }
                     // Every biome the dimension can have, once it's been read, so one not found yet shows 0.
                     if !index.biomeAreas.isEmpty || !session.presentation.possibleBiomes.isEmpty {
                         Section("Biomes", isExpanded: sectionExpanded(.biomes)) {
-                            LayerGroups(session: session, markers: index.biomeAreas, origin: session.presentation.spawnPoint,
-                                        shown: $session.visibility.biomes, allGroups: session.presentation.possibleBiomes,
-                                        item: { SidebarItem.biome($0.id) }, expandedGroups: $sidebarDisclosure.biomes)
+                            LocationGroups(session: session, locations: index.areasByBiome,
+                                           shown: $session.visibility.biomes, expanded: $sidebarDisclosure.biomes,
+                                           allGroups: session.presentation.possibleBiomes,
+                                           awaitedRow: awaitedSidebarRow, rowListed: awaitedRowListed) { .biome($0.id) }
                         }
                     }
                     if !session.presentation.inGameMaps.isEmpty {
@@ -142,8 +143,12 @@ struct WorldView: View {
                         finishSidebarReveal(item)
                     }
                 }
-                .onChange(of: sidebarRevealID) {
-                    if let item = session.selection.sidebarSelection { proxy.scrollTo(item, anchor: .center) }
+                .onChange(of: sidebarScroll) {
+                    switch sidebarScroll?.target {
+                    case .row(let item)?: proxy.scrollTo(item, anchor: .center)
+                    case .heading(let id)?: proxy.scrollTo(id)
+                    case nil: break
+                    }
                 }
                 .contextMenu(forSelectionType: SidebarItem.self) { _ in } primaryAction: { items in
                     if let item = items.first { session.selection.choose(item) }
@@ -260,7 +265,21 @@ struct WorldView: View {
         // Expansion above the visible rows can preserve their scroll position. Reveal the
         // chosen row after that native adjustment, unless another action changed selection.
         guard !session.isClosed, session.selection.sidebarSelection == item else { return }
-        sidebarRevealID = UUID()
+        guard let heading = SidebarDisclosure.locationGroupHeading(of: item, in: session) else {
+            sidebarScroll = SidebarScroll(target: .row(item))
+            return
+        }
+        // A location group reports the row once it's listed, which can be after it finishes opening.
+        // The list prepares only what it shows, so bring the group into view or it may never start.
+        awaitedSidebarRow = item
+        sidebarScroll = SidebarScroll(target: .heading(heading))
+    }
+
+    private func awaitedRowListed(_ item: SidebarItem) {
+        guard awaitedSidebarRow == item else { return }
+        awaitedSidebarRow = nil
+        guard !session.isClosed, session.selection.sidebarSelection == item else { return }
+        sidebarScroll = SidebarScroll(target: .row(item))
     }
 
     private func sectionExpanded(_ section: SidebarSection) -> Binding<Bool> {
@@ -281,6 +300,20 @@ struct WorldView: View {
         }
     }
 
+}
+
+/// One request to scroll the sidebar. Each is new, so a row the user scrolled away from or collapsed
+/// can be revealed again.
+private struct SidebarScroll: Equatable {
+    enum Target {
+        case row(SidebarItem)
+        case heading(any Hashable & Sendable)
+    }
+
+    private let id = UUID()
+    let target: Target
+
+    static func == (first: Self, second: Self) -> Bool { first.id == second.id }
 }
 
 /// The native window query stays at the inspector boundary; SelectionModel owns visibility.
@@ -482,11 +515,7 @@ private struct SavedSearchesSection: View {
                 let visibility = Binding {
                     session.savedSearches.all.first { $0.id == saved.id }?.isShown ?? false
                 } set: { session.savedSearches.setShown(saved.id, $0) }
-                DisclosureGroup(isExpanded: Binding {
-                    expanded.contains(saved.id)
-                } set: {
-                    if $0 { expanded.insert(saved.id) } else { expanded.remove(saved.id) }
-                }) {
+                DisclosureGroup(isExpanded: $expanded.contains(saved.id)) {
                     HitList(session: session, query: saved.query)
                 } label: {
                     MapVisibilityRow(isShown: visibility) {

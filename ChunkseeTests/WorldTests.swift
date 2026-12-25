@@ -352,8 +352,8 @@ import Testing
                                                          "VillagerData": .compound(["profession": .string("minecraft:farmer")])])))
         let farmer = try #require(CreatureMarker(villager, dimension: "minecraft:overworld"))
         let bed = PlaceMarker(PointOfInterest(type: "minecraft:home", x: 3, y: 64, z: 3, freeTickets: 1))
-        let index = SearchIndex.overworld(DimensionContent(structures: [village],
-                                placePoints: PointMarkers([bed]),
+        let index = SearchIndex.overworld(DimensionContent(structuresByGroup: GroupedLocations([village]),
+                                placeCatalog: PlaceCatalog([bed]),
                                 mobTypes: MobTypes([wolf, cat, farmer])))
         func search(_ query: String) -> [SearchHit] { WorldSearch.search(query, in: index, players: [], gameNames: .unavailable) { _ in .named("") } }
         #expect(search("structure:village").map { $0.title(in: .unavailable) } == ["Village Plains"])
@@ -417,7 +417,7 @@ import Testing
         for x in 0..<3 { for z in 0..<2 { biomes[ChunkPosition(x: x, z: z)] = "minecraft:pale_garden" } }   // 6 chunks
         for z in 5..<9 { biomes[ChunkPosition(x: 0, z: z)] = "minecraft:pale_garden" }                       // 4 chunks
         for z in 5..<9 { biomes[ChunkPosition(x: 3, z: z)] = "minecraft:plains" }
-        return SearchIndex.overworld(DimensionContent(biomeAreas: BiomePresentation.areas(from: biomes)))
+        return SearchIndex.overworld(DimensionContent(areasByBiome: GroupedLocations(BiomePresentation.areas(from: biomes))))
     }
 
     @Test func biomePrefixSearchesBiomeAreasLargestFirst() {
