@@ -203,10 +203,12 @@ signed, notarized or accepted by Gatekeeper without the corresponding evidence.
 
 ## Tag and publish
 
-Give Claude the release record with the exact commit, reviewed source PRs, checks, exported
-version/build, signing and notarization evidence, final zip hash and proposed release notes.
-Resolve any findings before tagging or publishing. Check that the remote commit, dependencies
-and artifact still match that approval. Existing tags/releases are immutable; stop on a collision.
+Claude gives Codex the complete release record: the exact commit, reviewed source PRs, checks,
+exported version/build, signing and notarization evidence, final zip hash and proposed release
+notes. Resolve any findings, and get Codex's final approval, naming that commit and the checks,
+before tagging or publishing. Then check that the remote commit, dependencies and artifact still
+match that approval. Ryan still approves any publishing, as described above.
+Existing tags/releases are immutable; stop on a collision.
 
 Prepare `tag-message.txt` and `release-notes.md` in `release_dir`, beginning each GitHub-facing
 record with `[Codex]` or `[Claude]`. The notes include the version/build, the minimum macOS (the
