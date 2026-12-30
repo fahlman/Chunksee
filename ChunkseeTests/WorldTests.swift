@@ -106,6 +106,17 @@ import Testing
         await search.closeTestWorld()
     }
 
+    @Test func aStoredItemStaysChosenOnlyWhileItsSearchLasts() {
+        let items = [StoredItem(id: "minecraft:diamond", name: "Diamond", count: 3, containers: 1),
+                     StoredItem(id: "minecraft:diamond_sword", name: "Diamond Sword", count: 1, containers: 1)]
+        #expect(StoredItem.selection("minecraft:diamond", in: items, searchingFor: "Diamond") == "minecraft:diamond")
+        // Clearing or changing the search releases the row, so the same item can be chosen again.
+        for text in ["", "Dia", "Diamond Sword"] {
+            #expect(StoredItem.selection("minecraft:diamond", in: items, searchingFor: text) == nil)
+        }
+        #expect(StoredItem.selection(nil, in: items, searchingFor: "Diamond") == nil)
+    }
+
     @Test func storageTotalsCountNestedItemsOncePerContainer() {
         let shulker = item("minecraft:shulker_box", 1, components: ["minecraft:container": .list([.compound(["slot": .int(0), "item": item("minecraft:diamond", 64)])])])
         let chunk = NBT.compound(["block_entities": .list([
