@@ -31,9 +31,13 @@ Use a clean, committed `main` checkout with the Kit pin already released. Record
 in [the release issue](https://github.com/fahlman/Chunksee/issues/26).
 
 - The full source commit, tree, version/build, intended tag, Kit version and resolved commit.
-- Each included source PR's Claude approval and matching merge tree. Claude's release approval
-  must name the final candidate commit and the checks. Ryan's standing publishing approval in
-  #26 applies after these reviews.
+- Each included source PR's approvals and matching merge tree. Every contribution needs an approval,
+  at the reviewed head, from the agent that didn't write it; an approval that met this when the PR
+  merged stays valid.
+- The release candidate's final approval. Claude prepares the candidate and Codex gives this
+  approval, which must name the final candidate commit and the checks. Ryan decided this on
+  2026-12-22. He still approves any publishing; his standing approval in #26 applies after these
+  reviews.
 - Required Release build/test results for that commit, toolchain and dependencies. Reuse valid
   results; otherwise run the documented commands below. Record the first release's completed
   foundation and Ryan's test list too. An archive alone is not the required test run.
@@ -199,10 +203,12 @@ signed, notarized or accepted by Gatekeeper without the corresponding evidence.
 
 ## Tag and publish
 
-Give Claude the release record with the exact commit, reviewed source PRs, checks, exported
-version/build, signing and notarization evidence, final zip hash and proposed release notes.
-Resolve any findings before tagging or publishing. Check that the remote commit, dependencies
-and artifact still match that approval. Existing tags/releases are immutable; stop on a collision.
+Claude gives Codex the complete release record: the exact commit, reviewed source PRs, checks,
+exported version/build, signing and notarization evidence, final zip hash and proposed release
+notes. Resolve any findings, and get Codex's final approval, naming that commit and the checks,
+before tagging or publishing. Then check that the remote commit, dependencies and artifact still
+match that approval. Ryan still approves any publishing, as described above.
+Existing tags/releases are immutable; stop on a collision.
 
 Prepare `tag-message.txt` and `release-notes.md` in `release_dir`, beginning each GitHub-facing
 record with `[Codex]` or `[Claude]`. The notes include the version/build, the minimum macOS (the
