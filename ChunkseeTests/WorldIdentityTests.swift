@@ -28,6 +28,37 @@ import Testing
         #expect((defaults.array(forKey: "worldFolderBookmarks") ?? []).count == 2)
     }
 
+    @Test func anOpenedFolderCountsOnlyForTheWorldThatHoldsTheDimension() async throws {
+        let outer = try TestWorld.make(chunks: []), other = try TestWorld.make(chunks: [])
+        let moved = outer.appendingPathExtension("moved"), inner = outer.appendingPathComponent("Inner")
+        defer { for url in [outer, other, moved] { try? FileManager.default.removeItem(at: url) } }
+        try FileManager.default.copyItem(at: other, to: inner)
+        let dimension = "dimensions/minecraft/overworld"
+        let defaults = TestDefaults.make(), folders = WorldFolders(defaults: defaults)
+        try WorldFolders(defaults: defaults).remember(outer)   // an earlier launch's bookmark
+        try folders.remember(other)
+        // Resolving bookmarks rewrites the saved list, so what this adds to it shows that none was.
+        var saved = try #require(defaults.array(forKey: "worldFolderBookmarks") as? [[String: Any]])
+        saved[0]["untouched"] = true
+        defaults.set(saved, forKey: "worldFolderBookmarks")
+        #expect(await folders.worldOpened(after: 0, containing: outer.appendingPathComponent(dimension)) == nil)
+        #expect((defaults.array(forKey: "worldFolderBookmarks")?.first as? [String: Any])?["untouched"] != nil)
+
+        // The longest containing world is the one that counts, whichever is opened last.
+        let innerID = try folders.remember(inner).id
+        #expect(await folders.worldOpened(after: 1, containing: inner.appendingPathComponent(dimension))?.folder.id == innerID)
+        #expect(await folders.worldOpened(after: 1, containing: outer.appendingPathComponent(dimension)) == nil)
+        let outerID = try folders.remember(outer).id
+        #expect(await folders.worldOpened(after: 2, containing: inner.appendingPathComponent(dimension)) == nil)
+        let found = try #require(await folders.worldOpened(after: 2, containing: outer.appendingPathComponent(dimension)))
+        #expect(found.folder.id == outerID && found.turn == 3 && folders.openedCount == 3)
+
+        // A world that moves after its folder was opened still counts at its new place.
+        try FileManager.default.moveItem(at: outer, to: moved)
+        #expect(folders.world(containing: moved.appendingPathComponent(dimension))?.id == outerID)
+        #expect(await folders.worldOpened(after: 2, containing: moved.appendingPathComponent(dimension))?.folder.id == outerID)
+    }
+
     @Test func currentBookmarkKeepsSettingsAfterTheWorldWasRenamedWhileClosed() throws {
         let original = try TestWorld.make(chunks: []), defaults = TestDefaults.make()
         let moved = original.appendingPathExtension("renamed")

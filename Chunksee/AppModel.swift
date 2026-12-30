@@ -18,11 +18,27 @@ final class AppModel {
 
     private enum ReadPurpose { case opening, catalog, replacement }
 
-    private struct OpeningRead {
+    /// One read of a world, shared by the documents that ask for it meanwhile.
+    private final class OpeningRead {
+        struct Request {
+            let documentURL: URL
+            /// A first opening accepts any newer read of the same world. An explicit reread is over
+            /// once a newer one replaces it.
+            let follows: Bool
+        }
         let url: URL
         let id: UUID
         let task: Task<WorldOpening, any Error>
-        var requests: [UUID: URL] = [:]
+        var requests: [UUID: Request]
+        /// The newer read of the same folder that replaced this one.
+        var successor: OpeningRead?
+
+        init(url: URL, id: UUID, task: Task<WorldOpening, any Error>, requests: [UUID: Request]) {
+            self.url = url
+            self.id = id
+            self.task = task
+            self.requests = requests
+        }
     }
 
     private final class WeakResources {
@@ -92,7 +108,12 @@ final class AppModel {
 
     /// URLs are resolved by the reader off the main actor, before looking up shared resources.
     func initialDimension(at documentURL: URL, in folder: WorldFolders.Folder) async throws -> DimensionSnapshot {
-        let opening = try await openingWorld(folder, documentURL: documentURL, purpose: .opening, read: readWorld)
+        try await initialDimension(at: documentURL, in: folder, read: readWorld)
+    }
+
+    func initialDimension(at documentURL: URL, in folder: WorldFolders.Folder,
+                          read: @escaping @MainActor (URL) async throws -> WorldSnapshot) async throws -> DimensionSnapshot {
+        let opening = try await openingWorld(folder, documentURL: documentURL, purpose: .opening, read: read)
         do {
             try Task.checkCancellation()
             guard let resources = opening.resources else { throw CancellationError() }
@@ -100,7 +121,7 @@ final class AppModel {
                 // Discover additions through the same read coordinator, without retiring
                 // existing readers. A move or explicit reread still supersedes this read.
                 opening.finish()
-                return try await dimensionSnapshot(at: documentURL, in: folder, purpose: .catalog, read: readWorld)
+                return try await dimensionSnapshot(at: documentURL, in: folder, purpose: .catalog, read: read)
             }
             return DimensionSnapshot(source: .opening(opening), folder: folder,
                                      dimensionID: dimensionID, documentURL: documentURL)
@@ -139,10 +160,14 @@ final class AppModel {
                               read: @escaping @MainActor (URL) async throws -> WorldSnapshot) async throws -> WorldOpening {
         try Task.checkCancellation()
         let url = folder.url, key = folder.id
-        if let previous = openingReads[key],
-           purpose == .replacement || previous.url.resolvingSymlinksInPath() != url.resolvingSymlinksInPath() {
-            previous.task.cancel()
-            openingReads[key] = nil
+        var replaced: OpeningRead?
+        if let previous = openingReads[key] {
+            let isSameFolder = previous.url.resolvingSymlinksInPath() == url.resolvingSymlinksInPath()
+            if purpose == .replacement || !isSameFolder {
+                previous.task.cancel()
+                openingReads[key] = nil
+                if isSameFolder { replaced = previous }
+            }
         }
         if openingReads[key] == nil, purpose == .opening,
            let open = openWorlds[key]?.value, !open.isClosed,
@@ -161,39 +186,44 @@ final class AppModel {
                     guard let waiting = openingReads[key], waiting.id == id else { throw CancellationError() }
                     let paths = Set(snapshot.dimensionDocuments.keys)
                     // An invalid folder must not start background indexing just to be rejected.
-                    guard waiting.requests.values.contains(where: { paths.contains($0.resolvingSymlinksInPath().path) }) else { throw WorldOpenError.notADimension }
+                    guard waiting.requests.values.contains(where: { paths.contains($0.documentURL.resolvingSymlinksInPath().path) }) else { throw WorldOpenError.notADimension }
                 }
                 catch { snapshot.access.release(); throw error }
                 return try await self.resources(for: snapshot, folder: folder, purpose: purpose).opening()
             }
-            pending = OpeningRead(url: url, id: id, task: task)
+            // Documents still opening move to the newer read, so its own requester leaving can't end it.
+            pending = OpeningRead(url: url, id: id, task: task, requests: replaced?.requests.filter(\.value.follows) ?? [:])
+            replaced?.successor = pending
             openingReads[key] = pending
         }
-        let request = UUID(), generation = pending.id, task = pending.task
-        openingReads[key]?.requests[request] = documentURL
+        let request = UUID(), follows = purpose != .replacement
+        pending.requests[request] = .init(documentURL: documentURL, follows: follows)
         return try await withTaskCancellationHandler {
-            defer { finishOpeningRead(request, key: key, generation: generation) }
-            do {
-                let holding = try await task.value
-                try Task.checkCancellation()
-                guard let resources = holding.resources else { throw CancellationError() }
-                return try resources.opening()
-            } catch {
-                try Task.checkCancellation()
-                throw error
+            defer { finishOpeningRead(request, key: key) }
+            var current = pending
+            while true {
+                do {
+                    let holding = try await current.task.value
+                    try Task.checkCancellation()
+                    guard let resources = holding.resources else { throw CancellationError() }
+                    return try resources.opening()
+                } catch {
+                    try Task.checkCancellation()
+                    guard follows, let newer = current.successor else { throw error }
+                    current = newer
+                }
             }
         } onCancel: {
-            Task { @MainActor [weak self] in self?.finishOpeningRead(request, key: key, generation: generation) }
+            Task { @MainActor [weak self] in self?.finishOpeningRead(request, key: key) }
         }
     }
 
-    private func finishOpeningRead(_ request: UUID, key: UUID, generation: UUID) {
-        guard var pending = openingReads[key], pending.id == generation,
-              pending.requests.removeValue(forKey: request) != nil else { return }
-        if pending.requests.isEmpty {
-            pending.task.cancel()
-            openingReads[key] = nil
-        } else { openingReads[key] = pending }
+    /// A request belongs to one read at a time: the current one, or a retired one that no longer counts it.
+    private func finishOpeningRead(_ request: UUID, key: UUID) {
+        guard let current = openingReads[key], current.requests.removeValue(forKey: request) != nil,
+              current.requests.isEmpty else { return }
+        current.task.cancel()
+        openingReads[key] = nil
     }
 
     private func completeOpeningRead(key: UUID, generation: UUID) {
