@@ -282,6 +282,54 @@ import Testing
         #expect(pixels.color(136, 136) == [0, 0, 255, 255])
     }
 
+    /// A bottom slab's water lies above its wooden surface, so that block of water counts and the
+    /// slab is the floor. Without artwork the scan can't tell the slab covers what is below it.
+    @Test func waterloggedBottomSlabsCountTheWaterAboveTheirSurface() async throws {
+        func slab(_ type: String, wet: Bool) -> NBT {
+            .compound(["Name": .string("minecraft:oak_slab"), "Properties": .compound([
+                "type": .string(type), "waterlogged": .string(wet ? "true" : "false")])])
+        }
+        let palette: [NBT] = [.compound(["Name": .string("test:ground")]), .compound(["Name": .string("minecraft:water")]),
+                              slab("bottom", wet: false), slab("bottom", wet: true), slab("top", wet: true)]
+        // Palette entries from y 15 down, by x; ground fills the rest of the section.
+        let water = 1, dry = 2, wet = 3, wetTop = 4
+        let columns = [[dry], [wet], [wetTop], [water, water, wet], [water, water, wet, water, water], [water], [water, water, water]]
+        let section = Fixtures.section(y: 0, palette: palette, indices: (0..<4096).map { index in
+            let x = index % 16, below = 15 - index / 256
+            return columns.indices.contains(x) && columns[x].indices.contains(below) ? columns[x][below] : 0
+        })
+        let root = try TestWorld.make(chunks: [.init(x: 0, z: 0, nbt: Fixtures.chunk(x: 0, z: 0, dataVersion: 5023, sections: [section]))])
+        let fixture = try fixture()
+        defer { fixture.remove(); try? FileManager.default.removeItem(at: root) }
+        let saved = try World(contentsOf: root), assets = try fixture.library()
+        let dimension = try #require(saved.dimension("overworld")), game = try #require(try GameAssets(contentsOf: fixture.jar))
+        let context = MapSurfaceContext(settings: nil, water: try WorldDefinitions.read(saved, assets: game).water)
+        let file = try #require(try dimension.region(x: 0, z: 0))
+        func depths(artwork: Bool, cutawayY: Int? = nil) async throws -> [Int?] {
+            let renderer = RegionTileRenderer(dimension: dimension, surfaceContext: context, cutawayY: cutawayY,
+                                              gameData: assets.data, gameArtwork: artwork ? assets : nil)
+            let blocks = try #require(try await renderer.topBlocks(in: file, localX: 0, localZ: 0))
+            return columns.indices.map { blocks[$0]?.waterDepth }
+        }
+        #expect(try await depths(artwork: true) == [0, 1, 0, 3, 3, 1, 3])
+        #expect(try await depths(artwork: false) == [0, 1, 0, 3, 5, 1, 3])
+        // The reported case: a cutaway that ends on the slab itself.
+        #expect(try await depths(artwork: true, cutawayY: 13)[3...4] == [1, 1])
+        #expect(try await depths(artwork: false, cutawayY: 13)[3...4] == [1, 3])
+
+        func pixels(_ style: MapStyle) async throws -> ItemPictureFixture.Pixels {
+            let renderer = RegionTileRenderer(dimension: dimension, surfaceContext: context, style: style,
+                                              gameData: assets.data, gameArtwork: assets)
+            return try ItemPictureFixture.pixels(try #require(try await renderer.tile(for: .init(x: 0, z: 0))).full.image)
+        }
+        let depth = try await pixels(.waterDepth)
+        #expect(depth.color(1, 0) == depth.color(5, 0) && depth.color(3, 0) == depth.color(6, 0))
+        #expect(depth.color(0, 0) != depth.color(1, 0))
+        // Both are three deep; the red slab, not the green ground below it, shows through the water.
+        let normal = try await pixels(.normal)
+        #expect(normal.color(3, 0)[0] > normal.color(6, 0)[0])
+    }
+
     @Test func fullBlocksKeepTheirColorHeightAndPicture() async throws {
         let fixture = try fixture(), root = try world([15: "test:ground"])
         defer { fixture.remove(); try? FileManager.default.removeItem(at: root) }
@@ -338,6 +386,10 @@ import Testing
         try block("test:torch", [top("red", from: [7, 0, 7], to: [9, 10, 9])])
         try block("test:wall", [top("blue", from: [4, 0, 4], to: [12, 16, 12])])
         try block("minecraft:oak_fence", [top("blue", from: [4, 0, 4], to: [12, 16, 12])])
+        try block("minecraft:oak_slab", [top("red", to: [16, 8, 16])])
+        try block("minecraft:oak_slab_top", [top("red", from: [0, 8, 0])])
+        try json("assets/minecraft/blockstates/oak_slab.json", ["variants": [
+            "type=bottom": ["model": "minecraft:oak_slab"], "type=top": ["model": "minecraft:oak_slab_top"]]])
         try block("test:lily", [top("lily", to: [16, 1, 16])])
         try block("test:flower", [["from": [0, 0, 8], "to": [16, 16, 8], "faces": [
             "north": ["texture": "#flower", "uv": [0, 0, 16, 16]], "south": ["texture": "#flower", "uv": [0, 0, 16, 16]]]]])
