@@ -201,25 +201,25 @@ import Testing
         let region = RegionPosition(x: 0, z: 0), cache = ScanCache(directory: url.appendingPathComponent("test-cache"))
         let reader = RegionReader(world: .init(try World(contentsOf: url)), dimension: dimension, cache: cache)
         let initial = await DimensionContent.read(reader, previous: nil, change: .all)
-        let heat = await HeatMap.images(reader, previous: [:])
-        #expect(initial.containers.count == 1 && heat.count == 1)
+        let heat = await HeatMap.images(reader, previous: .init())
+        #expect(initial.containers.count == 1 && heat.images.count == 1)
         let file = dimension.regionURL(at: region)
         try Data([0, 1]).write(to: file)
         for change in [RegionChange.all, .regions([region])] {
             let retained = await DimensionContent.read(reader, previous: initial, change: change)
             #expect(retained.containers == initial.containers && retained.regions.count == 1)
         }
-        #expect(await HeatMap.images(reader, previous: heat).count == 1)
+        #expect(await HeatMap.images(reader, previous: heat).images.count == 1)
         let badKey = ScanCache.Key(dimension: dimension, region: region, options: .init(RegionReader.options()))
         #expect(cache.load(badKey) == nil)
         // A successful empty region replaces old contributions; it is different from a failed read.
         try Data(repeating: 0, count: 8192).write(to: file)
         let empty = await DimensionContent.read(reader, previous: initial, change: .all)
         #expect(empty.containers.isEmpty && empty.regions.count == 1)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         try FileManager.default.removeItem(at: file)
         #expect(await DimensionContent.read(reader, previous: initial, change: .all).regions.isEmpty)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         await reader.close()
     }
 
@@ -232,8 +232,8 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let reader = RegionReader(world: .init(try World(contentsOf: url)), dimension: dimension, cache: .off)
         let initial = await DimensionContent.read(reader, previous: nil, change: .all)
-        let heat = await HeatMap.images(reader, previous: [:])
-        #expect(initial.containers.count == 1 && heat.count == 1)
+        let heat = await HeatMap.images(reader, previous: .init())
+        #expect(initial.containers.count == 1 && heat.images.count == 1)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: directory.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path) }
         for change in [RegionChange.all, .regions([.init(x: 0, z: 0)])] {
@@ -241,14 +241,14 @@ import Testing
             #expect(retained.containers == initial.containers && retained.storage == initial.storage)
             #expect(Set(retained.regions.keys) == Set(initial.regions.keys))
         }
-        #expect(await HeatMap.images(reader, previous: heat).count == 1)
+        #expect(await HeatMap.images(reader, previous: heat).images.count == 1)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         let recovered = await DimensionContent.read(reader, previous: initial, change: .all)
         #expect(recovered.containers == initial.containers)
         // Actual terrain-folder removal, unlike failed discovery, removes its contributions.
         try FileManager.default.removeItem(at: dimension.regionDirectory)
         #expect(await DimensionContent.read(reader, previous: recovered, change: .all).regions.isEmpty)
-        #expect(await HeatMap.images(reader, previous: heat).isEmpty)
+        #expect(await HeatMap.images(reader, previous: heat).images.isEmpty)
         await reader.close()
     }
 

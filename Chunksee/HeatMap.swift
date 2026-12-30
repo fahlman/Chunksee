@@ -54,18 +54,32 @@ nonisolated enum HeatMap {
         }
     }
 
-    /// Every region's heat image in a dimension, read in parallel; regions with nothing to show
-    /// are left out.
+    /// A dimension's images, leaving out regions with nothing to show, and the saved file each
+    /// region was last read from.
+    struct Images: Sendable {
+        var images: [RegionPosition: CGImage] = [:]
+        var files: [RegionPosition: CacheKey.FileStamp] = [:]
+    }
+
+    /// Every region's heat image in a dimension. Only regions saved since `previous` are read, in
+    /// parallel. One that can't be read keeps its last image and is read again next time.
     @concurrent
-    static func images(_ reader: RegionReader, previous: [RegionPosition: CGImage]) async -> [RegionPosition: CGImage] {
+    static func images(_ reader: RegionReader, previous: Images) async -> Images {
         (try? await reader.world.whileAvailable {
             let available = try reader.world.regions(in: reader.dimension, folders: [.terrain])
-            var images = previous.filter { available.contains($0.key) }
-            for part in await reader.everyRegion(in: available, { await $0.facts($1) }) {
-                guard let facts = part.value else { continue }
-                images[part.region] = image(fromTicks: facts.inhabitedTimes)
+            var current = Images(images: previous.images.filter { available.contains($0.key) },
+                                 files: previous.files.filter { available.contains($0.key) })
+            // Stamped before reading, so a save during the read counts as a later one.
+            let files = available.reduce(into: [RegionPosition: CacheKey.FileStamp]()) {
+                $0[$1] = CacheKey.fileStamp(for: reader.dimension.regionURL(.terrain, at: $1))
             }
-            return images
+            let saved = available.filter { files[$0] == nil || files[$0] != current.files[$0] }
+            for part in await reader.everyRegion(in: saved, { await $0.facts($1) }) {
+                guard let facts = part.value else { continue }
+                current.images[part.region] = image(fromTicks: facts.inhabitedTimes)
+                current.files[part.region] = files[part.region]
+            }
+            return current
         }) ?? previous
     }
 }
@@ -75,7 +89,7 @@ nonisolated enum HeatMap {
 final class HeatMapLayer {
     private let readIsShown: @MainActor () -> Bool
     var isShown: Bool { readIsShown() }
-    private let loader: RefreshLoader<Source, RefreshInvalidation, [RegionPosition: CGImage]>
+    private let loader: RefreshLoader<Source, RefreshInvalidation, HeatMap.Images>
     private let readReader: @MainActor () -> RegionReader?
     @ObservationIgnored private var inputObservation: ModelObservation?
     private var hasReader: Bool { loader.source.reader != nil }
@@ -88,8 +102,8 @@ final class HeatMapLayer {
         readIsShown = isShown
         loader = RefreshLoader(work: work, priority: .userInitiated, whenInactive: .finish,
                                source: Source(reader: reader())) { source, previous in
-            guard let reader = source.reader else { return [:] }
-            return await HeatMap.images(reader, previous: previous ?? [:])
+            guard let reader = source.reader else { return .init() }
+            return await HeatMap.images(reader, previous: previous ?? .init())
         }
         observeInputs()
         load()
@@ -107,7 +121,7 @@ final class HeatMapLayer {
 
     /// This document's images, when the layer is on and they've been read.
     var visibleImages: [RegionPosition: CGImage]? {
-        isShown ? loader.value : nil
+        isShown ? loader.value?.images : nil
     }
 
     var isLoading: Bool { isShown && hasReader && loader.value == nil }
