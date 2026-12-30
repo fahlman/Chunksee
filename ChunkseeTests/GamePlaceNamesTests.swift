@@ -107,8 +107,8 @@ import Testing
             ChunkPosition(x: 1, z: 0): "other:high/meadow",
             ChunkPosition(x: 2, z: 0): "minecraft:plains",
         ])
-        let index = SearchIndex.overworld(DimensionContent(structures: [structure],
-            placePoints: PointMarkers([spawner]), biomeAreas: areas))
+        let index = SearchIndex.overworld(DimensionContent(structuresByGroup: GroupedLocations([structure]),
+            placeCatalog: PlaceCatalog([spawner]), areasByBiome: GroupedLocations(areas)))
         func search(_ query: String) -> [SearchHit] {
             WorldSearch.search(query, in: index, players: [], gameNames: names) { _ in .named("") }
         }

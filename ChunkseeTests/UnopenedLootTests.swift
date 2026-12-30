@@ -55,7 +55,7 @@ import Testing
         #expect(markers.map { $0.name(in: .unavailable) } == ["Simple Dungeon Loot", "Buried Treasure Loot", "Ancient City Loot",
                                          "Loot: example:chests/simple_dungeon"])
         #expect(markers.allSatisfy { $0.group == .unopenedLoot && $0.y == 30 })
-        let index = SearchIndex.overworld(DimensionContent(placePoints: PointMarkers(markers)))
+        let index = SearchIndex.overworld(DimensionContent(placeCatalog: PlaceCatalog(markers)))
         let matches = WorldSearch.search("place:example:chests/simple_dungeon", in: index, players: [], gameNames: .unavailable) { _ in .named("") }
         #expect(matches.map { $0.title(in: .unavailable) } == ["Loot: example:chests/simple_dungeon"])
         #expect(matches.first?.y == 30)

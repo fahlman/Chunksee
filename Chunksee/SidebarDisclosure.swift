@@ -24,6 +24,22 @@ struct SidebarDisclosure {
         return true
     }
 
+    /// The heading of the location group that lists a row, as `LocationGroups` identifies it, or nil
+    /// for a row outside one. Such a group prepares its rows only after it opens.
+    static func locationGroupHeading(of item: SidebarItem, in session: WorldSession) -> (any Hashable & Sendable)? {
+        switch session.selection.resolve(item) {
+        case .structure(let marker)?: return marker.group
+        case .place(let marker)?: return marker.group
+        case .biome(let marker)?: return marker.group
+        case .creature(let selection)?:
+            switch selection.list {
+            case .mobs(let id): return SidebarItem.mobType(id)
+            case .creatures(let group): return group
+            }
+        case .mobType?, .hit?, .inGameMap?, .savedPlace?, .player?, .worldInfo?, .storage?, nil: return nil
+        }
+    }
+
     mutating func reveal(_ item: SidebarItem, in session: WorldSession) {
         switch session.selection.resolve(item) {
         case .structure(let marker)?:
